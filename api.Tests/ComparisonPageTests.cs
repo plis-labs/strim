@@ -93,17 +93,17 @@ public class ComparisonPageTests
   }
 
   [Fact]
-  public void Sitemap_ListsTheFourSitePages_WithCurrentDates()
+  public void Sitemap_ListsTheFiveSitePages_WithCurrentDates()
   {
     var xml = Read("sitemap.xml");
 
     var pages = Regex.Matches(xml, "<loc>([^<]+)</loc>").Select(m => m.Groups[1].Value);
     Assert.Equal(
-      ["https://strim.plis.dev/", "https://strim.plis.dev/features.html", "https://strim.plis.dev/how-to-use.html", "https://strim.plis.dev/comparison.html"],
+      ["https://strim.plis.dev/", "https://strim.plis.dev/features.html", "https://strim.plis.dev/how-to-use.html", "https://strim.plis.dev/comparison.html", "https://strim.plis.dev/guides.html"],
       pages);
 
     var dates = Regex.Matches(xml, "<lastmod>([^<]+)</lastmod>").Select(m => DateOnly.ParseExact(m.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture)).ToList();
-    Assert.Equal(4, dates.Count);
+    Assert.Equal(5, dates.Count);
     Assert.All(dates, d => Assert.True(d >= new DateOnly(2026, 11, 27), $"lastmod {d:yyyy-MM-dd} is older than 2026-11-27"));
   }
 }

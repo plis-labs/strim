@@ -14,11 +14,26 @@ public class SeoHeadTests
 
   private const string ShareImage = Origin + "og-image.png";
 
-  private static readonly string[] Public = ["index.html", "features.html", "how-to-use.html", "comparison.html"];
+  private static readonly string[] NonPublic = ["app.html", "404.html", "500.html", "50x.html"];
+
+  /// <summary>Every <c>.html</c> file in the repository root except the editor and the error pages.</summary>
+  internal static readonly string[] Public =
+    Directory.GetFiles(StrimAppFactory.RepositoryRoot(), "*.html")
+      .Select(path => Path.GetFileName(path))
+      .Where(file => !NonPublic.Contains(file))
+      .Order(StringComparer.Ordinal)
+      .ToArray();
 
   public static TheoryData<string> PublicPages => Rows(Public);
 
-  public static TheoryData<string> AllPages => Rows([.. Public, "app.html", "404.html", "500.html", "50x.html"]);
+  public static TheoryData<string> AllPages => Rows([.. Public, .. NonPublic]);
+
+  [Fact]
+  public void Public_FindsThePagesInTheRepositoryRoot()
+  {
+    Assert.Superset(new HashSet<string> { "index.html", "features.html", "how-to-use.html", "comparison.html", "guides.html" }, Public.ToHashSet());
+    Assert.DoesNotContain("app.html", Public);
+  }
 
   private static TheoryData<string> Rows(string[] pages)
   {
