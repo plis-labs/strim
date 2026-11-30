@@ -14,19 +14,11 @@ public class SeoHeadTests
 
   private const string ShareImage = Origin + "og-image.png";
 
-  private static readonly string[] NonPublic = ["app.html", "404.html", "500.html", "50x.html"];
-
-  /// <summary>Every <c>.html</c> file in the repository root except the editor and the error pages.</summary>
-  internal static readonly string[] Public =
-    Directory.GetFiles(StrimAppFactory.RepositoryRoot(), "*.html")
-      .Select(path => Path.GetFileName(path))
-      .Where(file => !NonPublic.Contains(file))
-      .Order(StringComparer.Ordinal)
-      .ToArray();
+  private static readonly string[] Public = [.. SitemapRobotsTests.PublicPages()];
 
   public static TheoryData<string> PublicPages => Rows(Public);
 
-  public static TheoryData<string> AllPages => Rows([.. Public, .. NonPublic]);
+  public static TheoryData<string> AllPages => Rows([.. Public, .. SitemapRobotsTests.NonPublicPages]);
 
   [Fact]
   public void Public_FindsThePagesInTheRepositoryRoot()

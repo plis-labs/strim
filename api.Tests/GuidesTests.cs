@@ -4,17 +4,26 @@ using Xunit;
 
 namespace Api.Tests;
 
-/// <summary>Checks every guide that the hub <c>guides.html</c> lists, and the hub's link in every public page's
+/// <summary>Checks the hub <c>guides.html</c>, every guide it lists, and the hub's link in every public page's
 /// footer (#634), so a new guide only adds its page and its card.</summary>
 public class GuidesTests
 {
   private static string Read(string file) => File.ReadAllText(Path.Combine(StrimAppFactory.RepositoryRoot(), file));
 
-  /// <summary>The pages that a card heading of <c>guides.html</c> links: <c>&lt;article class="card"&gt;&lt;h3&gt;&lt;a href="…"&gt;</c>.</summary>
-  private static List<string> LinkedGuides() =>
-    Regex.Matches(Read("guides.html"), "<article class=\"card\">\\s*<h3><a href=\"([^\"]+)\"")
+  /// <summary>The body of every <c>&lt;article class="card"&gt;</c> of <c>guides.html</c>.</summary>
+  private static List<string> HubCards() =>
+    Regex.Matches(Read("guides.html"), "<article class=\"card\">(.*?)</article>", RegexOptions.Singleline)
       .Select(m => m.Groups[1].Value)
       .ToList();
+
+  /// <summary>The page that a card's <c>&lt;h3&gt;</c> links, or null when its heading links nothing.</summary>
+  private static string? HeadingLink(string card)
+  {
+    var match = Regex.Match(card, "<h3[^>]*>\\s*<a\\s[^>]*href=\"([^\"]+)\"", RegexOptions.Singleline);
+    return match.Success ? match.Groups[1].Value : null;
+  }
+
+  private static List<string> LinkedGuides() => HubCards().Select(HeadingLink).OfType<string>().ToList();
 
   public static TheoryData<string> Guides()
   {
@@ -27,18 +36,36 @@ public class GuidesTests
     Regex.Match(Read(page), "<footer class=\"site-footer\">(.*?)</footer>", RegexOptions.Singleline).Groups[1].Value;
 
   [Fact]
-  public void Hub_ListsHowToUseAndComparison()
+  public void Hub_EveryCardHeadingLinksAGuide_AndListsHowToUseAndComparison()
   {
+    var cards = HubCards();
+    Assert.NotEmpty(cards);
+    // A card whose heading links nothing would drop its guide from the theory below without a failure.
+    Assert.All(cards, card => Assert.True(HeadingLink(card) is not null, $"hub card without a heading link: {card.Trim()}"));
     var guides = LinkedGuides();
     Assert.Contains("how-to-use.html", guides);
     Assert.Contains("comparison.html", guides);
+  }
+
+  [Fact]
+  public void Hub_HasItsTitle_PageHead_Grid_AndCtaBand()
+  {
+    var html = Read("guides.html");
+    Assert.Contains("<title>IPTV playlist guides | Strim</title>", html);
+    var pageHead = Regex.Match(html, "<header class=\"page-head\">(.*?)</header>", RegexOptions.Singleline);
+    Assert.True(pageHead.Success, "guides.html has no .page-head.");
+    Assert.Contains("<span class=\"eyebrow\">Guides</span>", pageHead.Groups[1].Value);
+    Assert.Matches("<h1[\\s>]", pageHead.Groups[1].Value);
+    Assert.Matches("<p class=\"lead\">[^<\\s]", pageHead.Groups[1].Value);
+    Assert.Contains("<div class=\"grid\">", html);
+    Assert.Matches("<section class=\"cta-band\"[^>]*>.*href=\"/app\".*</section>", Regex.Replace(html, "\\s+", " "));
   }
 
   [Theory]
   [MemberData(nameof(Guides))]
   public void Guide_IsARootPageWithOneH1_LinksTheAppAndTheHub_AndHasNoScriptOrInlineStyle(string guide)
   {
-    Assert.True(File.Exists(Path.Combine(StrimAppFactory.RepositoryRoot(), guide)), $"{guide} is not in the repository root.");
+    Assert.True(SitemapRobotsTests.PublicPages().Contains(guide), $"{guide} is not a public page in the repository root.");
     var html = Read(guide);
     Assert.Single(Regex.Matches(html, "<h1[\\s>]"));
     Assert.Contains("href=\"/app\"", html);
@@ -50,11 +77,12 @@ public class GuidesTests
   [Fact]
   public void EveryPublicPage_LinksTheHubInItsFooter_AfterHowToUse()
   {
-    foreach (var page in SeoHeadTests.Public)
+    foreach (var page in SitemapRobotsTests.PublicPages())
     {
       var footer = Footer(page);
       var howToUse = footer.IndexOf("href=\"how-to-use.html\"", StringComparison.Ordinal);
       var guides = footer.IndexOf("href=\"guides.html\"", StringComparison.Ordinal);
+      Assert.True(howToUse >= 0, $"{page}: the footer does not link how-to-use.html.");
       Assert.True(guides >= 0, $"{page}: the footer does not link guides.html.");
       Assert.True(guides > howToUse, $"{page}: the footer links guides.html before How to use.");
     }
