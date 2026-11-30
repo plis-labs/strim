@@ -12,14 +12,14 @@ public class GuidesTests
 
   /// <summary>The body of every <c>&lt;article class="card"&gt;</c> of <c>guides.html</c>.</summary>
   private static List<string> HubCards() =>
-    Regex.Matches(Read("guides.html"), "<article class=\"card\">(.*?)</article>", RegexOptions.Singleline)
+    Regex.Matches(Read("guides.html"), "<article\\s+class=\"card\"\\s*>(.*?)</article>", RegexOptions.Singleline)
       .Select(m => m.Groups[1].Value)
       .ToList();
 
   /// <summary>The page that a card's <c>&lt;h3&gt;</c> links, or null when its heading links nothing.</summary>
   private static string? HeadingLink(string card)
   {
-    var match = Regex.Match(card, "<h3[^>]*>\\s*<a\\s[^>]*href=\"([^\"]+)\"", RegexOptions.Singleline);
+    var match = Regex.Match(card, "<h3[^>]*>\\s*<a\\s(?:[^>]*\\s)?href=\"([^\"]+)\"", RegexOptions.Singleline);
     return match.Success ? match.Groups[1].Value : null;
   }
 
