@@ -62,6 +62,7 @@ const menuDialog = document.getElementById('menu-dialog');
 const menuTitle = document.getElementById('menu-title');
 const menuBody = document.getElementById('menu-body');
 const toasts = document.getElementById('toasts');
+const toastsHome = toasts.parentElement;
 
 // ---------- DOM helpers ----------
 
@@ -158,6 +159,9 @@ function toast(message, { error = false, duration = 3200, action = null } = {}) 
   if (action) {
     el.append(h('button', { class: 'toast-action', type: 'button', onclick: action.onClick }, action.label));
   }
+  // A modal sheet covers the page and makes it inert, so a toast must live inside the open sheet to be seen and read.
+  const host = document.querySelector('dialog:modal') || toastsHome;
+  if (toasts.parentElement !== host) host.append(toasts);
   toasts.append(el);
   while (toasts.children.length > 3) toasts.firstChild.remove();
   setTimeout(() => {

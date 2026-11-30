@@ -30,5 +30,15 @@ public class AccessWelcomeUiTests
     Assert.Contains(".text-btn::after { content: \"\"; position: absolute; inset: -13px 0; }", css);
     Assert.Contains(".text-btn { color: LinkText; }", css);
     Assert.Contains(".btn-access span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }", css);
+    // The button cuts a long address; the card keeps all of it by wrapping instead of widening the sheet.
+    Assert.Contains(".connect-card-body strong { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }", css);
+  }
+
+  [Fact]
+  public void Toasts_ShowInsideAnOpenModalSheet()
+  {
+    var js = Read("main.js");
+    Assert.Contains("const host = document.querySelector('dialog:modal') || toastsHome;", js);
+    Assert.Contains("if (toasts.parentElement !== host) host.append(toasts);", js);
   }
 }

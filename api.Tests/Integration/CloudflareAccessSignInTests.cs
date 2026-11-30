@@ -240,7 +240,8 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
       Assert.Equal((CloudflareAccess.LoginProvider, "sub-signup"), (login.LoginProvider, login.ProviderKey));
     }
 
-    // The session cookie alone signs the new account in.
+    // The session cookie alone signs the new account in: without the token the Access middleware cannot.
+    client.Http.DefaultRequestHeaders.Remove(CloudflareAccess.TokenHeader);
     var me = await client.Http.GetFromJsonAsync<JsonElement>("/api/auth/me");
     Assert.Equal(email, me.GetProperty("userName").GetString());
     Assert.Equal("access", me.GetProperty("signIn").GetProperty("method").GetString());
@@ -272,6 +273,72 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
       Assert.Empty(await users.GetLoginsAsync((await users.FindByNameAsync(email))!));
       Assert.Null(await users.FindByLoginAsync(CloudflareAccess.LoginProvider, "sub-taken"));
     }
+  }
+
+  [Fact]
+  public async Task AccessRegister_LinkFails_Answers500_WithNoUserLoginOrSession()
+  {
+    var email = "link-fails@example.test";
+    using (var scope = _app.Services.CreateScope())
+    {
+      // The database refuses this one login, after the user row of the same request has been written.
+      await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync(
+        "CREATE TRIGGER IF NOT EXISTS fail_link BEFORE INSERT ON AspNetUserLogins WHEN NEW.ProviderKey = 'sub-link-fails' " +
+        "BEGIN SELECT RAISE(ABORT, 'link failed'); END;");
+    }
+
+    var response = await Client(_app, Token("sub-link-fails", email: email)).PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+    Assert.False(response.Headers.Contains("Set-Cookie") && response.Headers.GetValues("Set-Cookie").Any(c => c.StartsWith("strim.auth=")));
+    Assert.Equal(0, await UserCountAsync(email));
+    using var check = _app.Services.CreateScope();
+    Assert.Null(await check.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>().FindByLoginAsync(CloudflareAccess.LoginProvider, "sub-link-fails"));
+  }
+
+  [Fact]
+  public async Task AccessRegister_ConcurrentRequests_CreateOneUser_AndTheOtherConflicts()
+  {
+    var email = "race@example.test";
+    var requests = Enumerable.Range(0, 4)
+      .Select(i => Client(_app, Token($"sub-race-{i}", email: email)).PostAsync(AccessRegister));
+
+    var statuses = (await Task.WhenAll(requests)).Select(r => r.StatusCode).ToArray();
+
+    Assert.Single(statuses, HttpStatusCode.OK);
+    Assert.All(statuses.Where(s => s != HttpStatusCode.OK), s => Assert.Equal(HttpStatusCode.Conflict, s));
+    Assert.Equal(1, await UserCountAsync(email));
+  }
+
+  [Fact]
+  public async Task AccessRegister_AcceptsAnApostropheInTheVerifiedEmail_PasswordRegistrationStillRefusesIt()
+  {
+    var email = "o'neil@example.test";
+
+    var response = await Client(_app, Token("sub-apostrophe", email: email)).PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    Assert.Equal(1, await UserCountAsync(email));
+    var password = await Client(_app, null).PostAsync("/api/auth/register", new { userName = "o'brien", password = "Correct-Horse-1" });
+    Assert.Equal(HttpStatusCode.BadRequest, password.StatusCode);
+  }
+
+  [Fact]
+  public async Task AccessOnlyAccount_IsNotLinkedToAnotherProvider()
+  {
+    var app = _app.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+      services.AddSingleton<IStartupFilter, ExternalSignInTests.ExternalSignInStartupFilter>()));
+    var client = Client(app, Token("sub-access-only", email: "access-only@example.test"));
+    (await client.PostAsync(AccessRegister)).EnsureSuccessStatusCode();
+
+    (await client.Http.GetAsync($"{ExternalSignInTests.SignInPath}?key=key-access-only&email=other@example.test")).EnsureSuccessStatusCode();
+    var callback = await client.Http.GetAsync("/api/auth/external-callback?returnUrl=/app");
+
+    Assert.EndsWith("?auth=failed", callback.Headers.Location!.OriginalString);
+    using var scope = app.Services.CreateScope();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+    var login = Assert.Single(await users.GetLoginsAsync((await users.FindByNameAsync("access-only@example.test"))!));
+    Assert.Equal(CloudflareAccess.LoginProvider, login.LoginProvider);
   }
 
   public static TheoryData<string, HttpStatusCode> AccessRegisterRefusals => new()
