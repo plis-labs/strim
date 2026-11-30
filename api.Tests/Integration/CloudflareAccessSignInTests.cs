@@ -276,6 +276,39 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
   }
 
   [Fact]
+  public async Task AccessRegister_EmailOfAnotherAccount_CreatesANewAccount_AndLeavesTheOtherOneUntouched()
+  {
+    var email = "shared.address@example.test";
+    string otherId;
+    using (var scope = _app.Services.CreateScope())
+    {
+      var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+      var other = new IdentityUser { UserName = "other-name", Email = email };
+      Assert.True((await users.CreateAsync(other, "Correct-Horse-1")).Succeeded);
+      Assert.True((await users.AddLoginAsync(other, new UserLoginInfo("github", "gh-other", "GitHub"))).Succeeded);
+      otherId = other.Id;
+    }
+    var client = Client(_app, Token("sub-shared", email: email));
+
+    var response = await client.PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    using (var scope = _app.Services.CreateScope())
+    {
+      var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+      var created = (await users.FindByLoginAsync(CloudflareAccess.LoginProvider, "sub-shared"))!;
+      Assert.NotEqual(otherId, created.Id);
+      Assert.Equal(email, created.UserName);
+      var otherLogin = Assert.Single(await users.GetLoginsAsync((await users.FindByIdAsync(otherId))!));
+      Assert.Equal(("github", "gh-other"), (otherLogin.LoginProvider, otherLogin.ProviderKey));
+    }
+    client.Http.DefaultRequestHeaders.Remove(CloudflareAccess.TokenHeader);
+    var me = await client.Http.GetFromJsonAsync<JsonElement>("/api/auth/me");
+    // The other account is "other-name", so this session belongs to the new account.
+    Assert.Equal(email, me.GetProperty("userName").GetString());
+  }
+
+  [Fact]
   public async Task AccessRegister_LinkFails_Answers500_WithNoUserLoginOrSession()
   {
     var email = "link-fails@example.test";
@@ -379,6 +412,8 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
   [InlineData("anna@example.test", "anna")]
   [InlineData("an\u0001na@example.test", "anna")]
   [InlineData("a-very-long-local-part-that-goes-beyond-forty-characters@example.test", "a-very-long-local-part-that-goes-beyond-")]
+  // A character outside the BMP across the 40th place is dropped whole, never split into half a surrogate pair.
+  [InlineData("a-local-part-of-thirty-nine-characters-\U0001F600x@example.test", "a-local-part-of-thirty-nine-characters-")]
   public void AccessDisplayName_IsTheCleanLocalPart_CutToForty(string email, string expected) =>
     Assert.Equal(expected, Api.Endpoints.AuthEndpoints.AccessDisplayName(email));
 

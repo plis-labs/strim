@@ -243,7 +243,11 @@ public static class AuthEndpoints
   public static string AccessDisplayName(string email)
   {
     var local = new string(email.Split('@')[0].Where(c => !char.IsControl(c)).ToArray()).Trim();
-    return local.Length > ProfileEndpoints.MaxDisplayNameLength ? local[..ProfileEndpoints.MaxDisplayNameLength].Trim() : local;
+    if (local.Length <= ProfileEndpoints.MaxDisplayNameLength) return local;
+    // Cutting between the halves of a surrogate pair would leave half a character behind.
+    var end = ProfileEndpoints.MaxDisplayNameLength;
+    if (char.IsHighSurrogate(local[end - 1])) end--;
+    return local[..end].Trim();
   }
 
   /// <summary>

@@ -38,7 +38,7 @@ public class AccessWelcomeUiTests
     Assert.Contains("accountTitle.textContent = 'Welcome to Strim';", welcome);
     Assert.Contains("h('p', { class: 'connect-card-title', text: 'You are signed in with Cloudflare' })", welcome);
     Assert.Contains("'as ', h('strong', { text: email }), '. Strim sets up your account from that. No password needed.'", welcome);
-    Assert.Contains("onclick: () => registerWithAccess(proceed) },\n      h('span', { text: `Continue as ${email}` }))", welcome);
+    Assert.Contains("disabled: accessRegistering, onclick: registerWithAccess },\n      h('span', { text: `Continue as ${email}` }))", welcome);
     Assert.Contains("h('button', { class: 'text-btn', type: 'button', onclick: () => openAccount(hint, 'connect') }, 'I already have a Strim account')", welcome);
     Assert.DoesNotContain("h('form'", welcome);
     Assert.DoesNotContain("type: 'password'", welcome);
@@ -62,16 +62,22 @@ public class AccessWelcomeUiTests
   [Fact]
   public void Continue_CreatesTheAccountOnce_LoadsPlaylists_ClosesTheSheet_AndWelcomes()
   {
-    var register = Function("async function registerWithAccess(button)");
+    var register = Function("async function registerWithAccess()");
     var success = Between(register, "try {", "} catch (err) {");
+
+    // One run at a time, also when the welcome view is drawn again while it runs.
+    Assert.StartsWith("async function registerWithAccess() {\n  if (accessRegistering) return;\n  accessRegistering = true;", register);
+    Assert.Contains("accessRegistering = false;", Between(register, "} finally {", "\n}"));
 
     string[] steps =
     [
       "if (!state.access.registered) {",
       "await api('/auth/access/register', { method: 'POST' });",
       "state.user = await api('/auth/me');",
-      "state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };",
       "await loadPlaylists();",
+      // A 401 while loading playlists clears the user; that must not end in the welcome toast.
+      "if (!state.user) throw new Error(",
+      "state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };",
       "accountDialog.close();",
       "toast('Welcome to Strim');",
       "afterAuthChange();",

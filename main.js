@@ -528,7 +528,7 @@ function openAccount(hint, view = 'welcome') {
   } else if (state.access.accessLinkPending && view === 'welcome') {
     accountTitle.textContent = 'Welcome to Strim';
     const email = state.access.accessEmail;
-    const proceed = h('button', { class: 'btn btn-primary btn-access', type: 'button', onclick: () => registerWithAccess(proceed) },
+    const proceed = h('button', { class: 'btn btn-primary btn-access', type: 'button', disabled: accessRegistering, onclick: registerWithAccess },
       h('span', { text: `Continue as ${email}` }));
     accountBody.append(
       h('div', { class: 'connect-card' },
@@ -623,8 +623,13 @@ async function submitAuth(mode, userInput, passInput, button) {
   }
 }
 
-async function registerWithAccess(button) {
-  button.disabled = true;
+// True while Continue runs, so a Continue button drawn again after a switch to the connect view stays disabled.
+let accessRegistering = false;
+
+async function registerWithAccess() {
+  if (accessRegistering) return;
+  accessRegistering = true;
+  accountBody.querySelector('.btn-access')?.setAttribute('disabled', '');
   try {
     // A retry after a failed session refresh must not register a second time: that answers 409.
     if (!state.access.registered) {
@@ -633,8 +638,10 @@ async function registerWithAccess(button) {
       state.access = { ...state.access, registered: true };
     }
     state.user = await api('/auth/me');
-    state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };
     await loadPlaylists();
+    // loadPlaylists drops the user on a 401 instead of throwing; the sheet stays open for a retry.
+    if (!state.user) throw new Error('Your account is ready, but Strim could not open it. Try again.');
+    state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };
     accountDialog.close();
     toast('Welcome to Strim');
     afterAuthChange();
@@ -642,7 +649,8 @@ async function registerWithAccess(button) {
     toast(err.message, { error: true });
     if (err.status === 409) openAccount(undefined, 'connect');
   } finally {
-    button.disabled = false;
+    accessRegistering = false;
+    accountBody.querySelector('.btn-access')?.removeAttribute('disabled');
   }
 }
 
