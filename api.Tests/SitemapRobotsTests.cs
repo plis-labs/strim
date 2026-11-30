@@ -14,13 +14,14 @@ public class SitemapRobotsTests
 {
   private const string Origin = "https://strim.plis.dev";
   private static readonly XNamespace SitemapNs = "http://www.sitemaps.org/schemas/sitemap/0.9";
-  private static readonly string[] NonPublicPages = ["app.html", "404.html", "500.html", "50x.html"];
+  internal static readonly string[] NonPublicPages = ["app.html", "404.html", "500.html", "50x.html"];
 
   private static string Read(string file) =>
     File.ReadAllText(Path.Combine(StrimAppFactory.RepositoryRoot(), file)).ReplaceLineEndings("\n");
 
-  /// <summary>The <c>.html</c> files in the repository root that search engines may index.</summary>
-  private static List<string> PublicPages() =>
+  /// <summary>The <c>.html</c> files in the repository root that search engines may index. The SEO head and guide
+  /// tests check the same pages.</summary>
+  internal static List<string> PublicPages() =>
     Directory.GetFiles(StrimAppFactory.RepositoryRoot(), "*.html")
       .Select(Path.GetFileName)
       .OfType<string>()
@@ -204,7 +205,7 @@ public class SitemapRobotsTests
   }
 
   /// <summary>The source arguments of every <c>cp</c> command whose destination is exactly <c>api/wwwroot/</c>.</summary>
-  private static HashSet<string> WwwrootCopySources(string dockerfile) =>
+  internal static HashSet<string> WwwrootCopySources(string dockerfile) =>
     dockerfile.Split('\n')
       .Select(l => l.Trim().TrimEnd('\\').Trim())
       .Select(l => l.EndsWith("&&", StringComparison.Ordinal) ? l[..^2].Trim() : l)

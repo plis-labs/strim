@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14110e" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Remove groups from an M3U playlist | Strim</title>
+    <meta name="description" content="Remove the groups you never watch from your IPTV provider’s M3U playlist: paste the link into Strim, switch groups off and download the cleaned file." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://strim.plis.dev/remove-groups-from-m3u-playlist.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Strim" />
+    <meta property="og:url" content="https://strim.plis.dev/remove-groups-from-m3u-playlist.html" />
+    <meta property="og:title" content="Remove groups from an M3U playlist" />
+    <meta property="og:description" content="Remove the groups you never watch from your IPTV provider’s M3U playlist: paste the link into Strim, switch groups off and download the cleaned file." />
+    <meta property="og:image" content="https://strim.plis.dev/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Strim: the Watchlist group in an IPTV player on a TV, and the Library on a phone" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://strim.plis.dev/og-image.png" />
+    <meta name="twitter:title" content="Remove groups from an M3U playlist" />
+    <meta name="twitter:description" content="Remove the groups you never watch from your IPTV provider’s M3U playlist: paste the link into Strim, switch groups off and download the cleaned file." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'self';" />
+    <link rel="icon" href="/logo-icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body class="site">
+    <header class="site-top">
+      <a href="/" class="brand" aria-label="Strim home">
+        <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      </a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+      <a class="btn btn-primary btn-sm site-cta" href="/app">Open app</a>
+    </header>
+
+    <main class="site-main">
+      <header class="page-head">
+        <span class="eyebrow">Guide</span>
+        <h1>Remove groups from an <em>M3U playlist.</em></h1>
+        <p class="lead">Paste your provider’s M3U link into Strim, switch off the groups you never watch, then download the cleaned file or save the playlist for a player link. Strim removes whole groups; the entries of the groups you keep stay as the provider wrote them.</p>
+      </header>
+
+      <ol class="guide">
+        <li>
+          <h2>Paste your provider’s link</h2>
+          <p>Open <a href="/app">the app</a>, paste the M3U or M3U8 link and press <strong>Load groups</strong>. Xtream Codes links that look like <code>…/get.php?username=…&amp;password=…&amp;type=m3u_plus</code> work too.</p>
+          <p>No link at hand? <strong>Try a sample</strong> loads a made-up playlist to try it first.</p>
+        </li>
+        <li>
+          <h2>Find the groups</h2>
+          <p>Strim lists every group with its number of entries, up to 10,000 groups; a very large list can take up to a minute to load.</p>
+          <ul>
+            <li>Type in the group search to find a group by name.</li>
+            <li>Use the <strong>Live</strong>, <strong>Movies</strong> and <strong>Series</strong> pills to show one type, and <strong>All</strong>, <strong>On</strong> or <strong>Off</strong> to show groups by their state.</li>
+            <li>Sort by <strong>Original order</strong> or by <strong>Largest</strong>.</li>
+          </ul>
+          <p>A group title that mixes types is split, for example into “Germany” and “Germany · Series”, so you can keep one and drop the other.</p>
+        </li>
+        <li>
+          <h2>Switch off what you never watch</h2>
+          <p>Switch off groups one by one, or press <strong>All on</strong> or <strong>All off</strong> to change every visible group at once. The button says how many groups it touches, and <strong>Undo</strong> brings back the last bulk change with one tap.</p>
+        </li>
+        <li>
+          <h2>Download, or save for a player link</h2>
+          <p><strong>Download</strong> gives you the cleaned .m3u file, no account needed.</p>
+          <p>To get a player link instead, sign in and press <strong>Save</strong>. Each time your player refreshes, the player link applies your saved group choices.</p>
+          <p>Either way, channel names, logos, EPG ids, the <code>#EXTM3U</code> header line, option lines and the order stay as they were.</p>
+        </li>
+      </ol>
+
+      <section class="section" aria-labelledby="limits-title">
+        <div class="section-head">
+          <h2 id="limits-title">What Strim does not do</h2>
+          <p>Strim switches whole groups on and off. It does not delete or rename single channels, reorder them or edit EPG data. If you need that, <a href="comparison.html">a full playlist editor</a> fits better.</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="faq-title">
+        <div class="section-head">
+          <h2 id="faq-title">Questions</h2>
+        </div>
+        <div class="faq">
+          <details class="card">
+            <summary>Do I need an account?</summary>
+            <p>Not to download the cleaned file. The player link needs an account.</p>
+          </details>
+          <details class="card">
+            <summary>Does my provider see a change?</summary>
+            <p>No. Strim reads the list; the provider’s list stays as it is.</p>
+          </details>
+          <details class="card">
+            <summary>Can I change my choice later?</summary>
+            <p>Yes. Open the playlist, switch groups on or off and save. With a player link, players get the new list at their next refresh.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="related-title">
+        <div class="section-head">
+          <h2 id="related-title">Related guides</h2>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <h3><a href="m3u-playlist-too-big.html">M3U playlist too big?</a></h3>
+            <p>Make a large provider list small enough for your player.</p>
+          </article>
+          <article class="card">
+            <h3><a href="one-playlist-link-for-all-players.html">One playlist link for all players</a></h3>
+            <p>Use the same cleaned list on every player you own.</p>
+          </article>
+          <article class="card">
+            <h3><a href="guides.html">All guides</a></h3>
+            <p>Every guide for problems with an IPTV playlist.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="cta-band" aria-labelledby="cta-title">
+        <div>
+          <h2 id="cta-title">Try it with your playlist</h2>
+          <p>Free, no account needed to start.</p>
+        </div>
+        <a class="btn btn-primary btn-lg" href="/app">Open Strim</a>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      <p>Free M3U playlist editor and library. Open source on <a href="https://github.com/plis-labs/strim" rel="noopener">GitHub</a>.</p>
+      <nav aria-label="Footer">
+        <a href="/app">App</a>
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="guides.html">Guides</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+    </footer>
+  </body>
+</html>

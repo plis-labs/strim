@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Text;
 using System.Text.RegularExpressions;
 using Api.Tests.Integration;
 using Xunit;
@@ -5,16 +7,25 @@ using Xunit;
 namespace Api.Tests;
 
 /// <summary>Pins the head of the public pages for search engines and link previews, and the favicon file on every
-/// page Strim serves (#623).</summary>
+/// page Strim serves (#623), and the share image of the public pages (#628).</summary>
 public class SeoHeadTests
 {
   private const string Origin = "https://strim.plis.dev/";
 
-  private static readonly string[] Public = ["index.html", "features.html", "how-to-use.html", "comparison.html"];
+  private const string ShareImage = Origin + "og-image.png";
+
+  private static readonly string[] Public = [.. SitemapRobotsTests.PublicPages()];
 
   public static TheoryData<string> PublicPages => Rows(Public);
 
-  public static TheoryData<string> AllPages => Rows([.. Public, "app.html", "404.html", "500.html", "50x.html"]);
+  public static TheoryData<string> AllPages => Rows([.. Public, .. SitemapRobotsTests.NonPublicPages]);
+
+  [Fact]
+  public void Public_FindsThePagesInTheRepositoryRoot()
+  {
+    Assert.Superset(new HashSet<string> { "index.html", "features.html", "how-to-use.html", "comparison.html", "guides.html" }, Public.ToHashSet());
+    Assert.DoesNotContain("app.html", Public);
+  }
 
   private static TheoryData<string> Rows(string[] pages)
   {
@@ -82,10 +93,35 @@ public class SeoHeadTests
     Assert.Equal("Strim", Meta(page, "property", "og:site_name"));
     Assert.NotEmpty(Meta(page, "property", "og:title"));
     Assert.NotEmpty(Meta(page, "property", "og:description"));
-    Assert.Equal("summary", Meta(page, "name", "twitter:card"));
+    Assert.Equal("summary_large_image", Meta(page, "name", "twitter:card"));
     Assert.NotEmpty(Meta(page, "name", "twitter:title"));
     Assert.NotEmpty(Meta(page, "name", "twitter:description"));
     Assert.DoesNotContain("property=\"twitter:", Read(page));
+  }
+
+  [Theory]
+  [MemberData(nameof(PublicPages))]
+  public void ShareImage_IsTheAbsoluteOgImageWithItsSizeTypeAndAlt(string page)
+  {
+    Assert.Equal(ShareImage, Meta(page, "property", "og:image"));
+    Assert.Equal("1200", Meta(page, "property", "og:image:width"));
+    Assert.Equal("630", Meta(page, "property", "og:image:height"));
+    Assert.Equal("image/png", Meta(page, "property", "og:image:type"));
+    Assert.False(string.IsNullOrWhiteSpace(Meta(page, "property", "og:image:alt")), $"{page} has an empty og:image:alt.");
+    Assert.Equal(ShareImage, Meta(page, "name", "twitter:image"));
+  }
+
+  [Fact]
+  public void ShareImage_IsA1200x630PngUnder300KB_AndTheImageShipsIt()
+  {
+    var bytes = File.ReadAllBytes(Path.Combine(StrimAppFactory.RepositoryRoot(), "og-image.png"));
+    Assert.True(bytes.Length < 300 * 1024, $"og-image.png has {bytes.Length} bytes.");
+    // A PNG opens with an 8-byte signature and then the IHDR chunk: length (4), "IHDR" (4), width (4), height (4).
+    Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, bytes[..8]);
+    Assert.Equal("IHDR", Encoding.ASCII.GetString(bytes, 12, 4));
+    Assert.Equal(1200, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4)));
+    Assert.Equal(630, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4)));
+    Assert.Contains("og-image.png", SitemapRobotsTests.WwwrootCopySources(Read("Dockerfile")));
   }
 
   [Theory]
