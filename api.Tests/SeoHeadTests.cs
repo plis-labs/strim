@@ -14,11 +14,18 @@ public class SeoHeadTests
 
   private const string ShareImage = Origin + "og-image.png";
 
-  private static readonly string[] Public = ["index.html", "features.html", "how-to-use.html", "comparison.html"];
+  private static readonly string[] Public = [.. SitemapRobotsTests.PublicPages()];
 
   public static TheoryData<string> PublicPages => Rows(Public);
 
-  public static TheoryData<string> AllPages => Rows([.. Public, "app.html", "404.html", "500.html", "50x.html"]);
+  public static TheoryData<string> AllPages => Rows([.. Public, .. SitemapRobotsTests.NonPublicPages]);
+
+  [Fact]
+  public void Public_FindsThePagesInTheRepositoryRoot()
+  {
+    Assert.Superset(new HashSet<string> { "index.html", "features.html", "how-to-use.html", "comparison.html", "guides.html" }, Public.ToHashSet());
+    Assert.DoesNotContain("app.html", Public);
+  }
 
   private static TheoryData<string> Rows(string[] pages)
   {
