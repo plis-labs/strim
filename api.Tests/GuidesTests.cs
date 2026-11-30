@@ -143,6 +143,21 @@ public class GuidesTests
   }
 
   [Fact]
+  public void TooBigGuide_NamesTheLargestSort_AndNoParagraphPutsANumberNextToANamedPlayer()
+  {
+    const string guide = "m3u-playlist-too-big.html";
+    Assert.Contains(guide, LinkedGuides());
+    var html = Markup(guide);
+    Assert.Contains("largest", html, StringComparison.OrdinalIgnoreCase);
+    // The guide may name players, but never with a number: no limit or behaviour of a named player.
+    string[] players = ["TiviMate", "IPTV Smarters", "OTT Navigator", "GSE Smart IPTV"];
+    var paragraphs = Regex.Matches(html, "<p\\b[^>]*>(.*?)</p>", RegexOptions.Singleline).Select(m => m.Groups[1].Value).ToList();
+    Assert.Contains(paragraphs, p => players.Any(p.Contains));
+    Assert.All(paragraphs.Where(p => players.Any(p.Contains)),
+      p => Assert.False(Regex.IsMatch(p, "\\d"), $"a paragraph names a player next to a number: {p.Trim()}"));
+  }
+
+  [Fact]
   public void Hub_MarksItsOwnFooterLinkAsTheCurrentPage()
   {
     Assert.Contains("<a href=\"guides.html\" aria-current=\"page\">Guides</a>", Footer("guides.html"));
