@@ -131,10 +131,15 @@ public class GuidesTests
   [Fact]
   public void RemoveGroupsGuide_NamesSwitchOffAndDownload_AndLinksTheComparison()
   {
-    var html = Markup("remove-groups-from-m3u-playlist.html");
+    const string guide = "remove-groups-from-m3u-playlist.html";
+    Assert.Contains(guide, LinkedGuides());
+    var html = Markup(guide);
     Assert.True(html.Contains("Switch off") || html.Contains("switch off"), "the guide does not name switching off.");
     Assert.Contains("Download", html);
-    Assert.Contains("comparison.html", AnchorHrefs(html));
+    // Only the limits section counts: the header and footer link comparison.html as well.
+    var limits = Regex.Match(html, "<section\\s[^>]*aria-labelledby=\"limits-title\"[^>]*>(.*?)</section>", RegexOptions.Singleline);
+    Assert.True(limits.Success, "the guide has no section \"What Strim does not do\".");
+    Assert.Contains("comparison.html", AnchorHrefs(limits.Groups[1].Value));
   }
 
   [Fact]
