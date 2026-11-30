@@ -513,13 +513,27 @@ function showAvatarPane(root) {
   back.focus();
 }
 
-function openAccount(hint) {
+// While an Access identity waits for an account, the sheet opens on the welcome view; view 'connect' shows the form.
+function openAccount(hint, view = 'welcome') {
   accountBody.replaceChildren();
   accountDialog.classList.toggle('pf-sheet', Boolean(state.user));
   if (state.user) {
     accountTitle.textContent = 'Account';
     const first = showAccountMain(accountBody);
     setTimeout(() => first.focus(), 50);
+  } else if (state.access.accessLinkPending && view === 'welcome') {
+    accountTitle.textContent = 'Welcome to Strim';
+    const email = state.access.accessEmail;
+    const proceed = h('button', { class: 'btn btn-primary btn-access', type: 'button', onclick: () => registerWithAccess(proceed) },
+      h('span', { text: `Continue as ${email}` }));
+    accountBody.append(
+      h('div', { class: 'connect-card' },
+        h('p', { class: 'connect-card-title', text: 'You are signed in with Cloudflare' }),
+        h('p', { class: 'connect-card-body' },
+          'as ', h('strong', { text: email }), '. Strim sets up your account from that. No password needed.')),
+      h('div', { class: 'access-actions' }, proceed,
+        h('button', { class: 'text-btn', type: 'button', onclick: () => openAccount(hint, 'connect') }, 'I already have a Strim account')));
+    setTimeout(() => proceed.focus(), 50);
   } else {
     accountTitle.textContent = 'Sign in';
     const form = h('form', { class: 'stack', novalidate: true });
@@ -562,9 +576,12 @@ function openAccount(hint) {
     form.append(
       h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Username or email' }), user),
       h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Password' }), pass),
-      h('div', { class: 'row-actions' }, signIn, register)
+      h('div', { class: 'row-actions' }, signIn, connecting ? null : register)
     );
     accountBody.append(form);
+    if (connecting) {
+      accountBody.append(h('button', { class: 'text-btn', type: 'button', onclick: () => openAccount(hint) }, 'Create a new account instead'));
+    }
     setTimeout(() => user.focus(), 50);
   }
   if (!accountDialog.open) accountDialog.showModal();
@@ -597,6 +614,25 @@ async function submitAuth(mode, userInput, passInput, button) {
   } catch (err) {
     const messages = { 401: 'Wrong username or password.' };
     toast(messages[err.status] || err.message, { error: true });
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function registerWithAccess(button) {
+  button.disabled = true;
+  try {
+    await api('/auth/access/register', { method: 'POST' });
+    csrfToken = null;
+    state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };
+    state.user = await api('/auth/me');
+    await loadPlaylists();
+    accountDialog.close();
+    toast('Welcome to Strim');
+    afterAuthChange();
+  } catch (err) {
+    toast(err.message, { error: true });
+    if (err.status === 409) openAccount(undefined, 'connect');
   } finally {
     button.disabled = false;
   }

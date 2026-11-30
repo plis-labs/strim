@@ -105,6 +105,47 @@ public static class AuthEndpoints
       return Results.Ok(new { active = access.Active, accessLinkPending = pending, accessEmail = pending ? identity!.Email : null });
     });
 
+    // A passwordless account for a verified Access identity that has none yet; it can sign in only through Access.
+    auth.MapPost("/access/register", async (CloudflareAccess access, UserManager<IdentityUser> userManager, SignInManager<IdentityUser> signInManager, AppDbContext db, HttpContext context) =>
+    {
+      if (!access.Active) return Results.NotFound();
+      var identity = context.Features.Get<CloudflareAccessIdentity>();
+      if (identity is null) return Results.Unauthorized();
+      if (await userManager.FindByLoginAsync(CloudflareAccess.LoginProvider, identity.Subject) is not null)
+      {
+        return Results.Conflict(new { error = "This Cloudflare identity already has a Strim account." });
+      }
+      // Never link or sign in to an existing account by e-mail: the other account stays untouched.
+      if (await userManager.FindByNameAsync(identity.Email) is not null)
+      {
+        return Results.Conflict(new { error = "An account with this name already exists. Choose 'I already have a Strim account' to connect it." });
+      }
+
+      var user = new IdentityUser { UserName = identity.Email, Email = identity.Email, LockoutEnabled = true };
+      var created = await userManager.CreateAsync(user);
+      if (!created.Succeeded)
+      {
+        return Results.BadRequest(new { error = string.Join("; ", created.Errors.Select(e => e.Description)) });
+      }
+
+      try
+      {
+        // AddLoginAsync saves the user again, display name included.
+        db.Entry(user).Property<string?>(AppDbContext.DisplayNameProperty).CurrentValue = AccessDisplayName(identity.Email);
+        var linked = await userManager.AddLoginAsync(user, new UserLoginInfo(CloudflareAccess.LoginProvider, identity.Subject, "Cloudflare Access"));
+        if (!linked.Succeeded) throw new InvalidOperationException(string.Join("; ", linked.Errors.Select(e => e.Description)));
+      }
+      catch (Exception ex)
+      {
+        logger.LogError(ex, "Linking a new Cloudflare Access account failed");
+        await userManager.DeleteAsync(user);
+        return Results.Problem("Account creation failed due to an internal error", statusCode: 500);
+      }
+
+      await signInManager.SignInAsync(user, isPersistent: false, authenticationMethod: CloudflareAccess.LoginProvider);
+      return Results.Ok(new { userName = user.UserName, email = user.Email });
+    }).RequireCsrfToken();
+
     auth.MapGet("/external/{provider}", (string provider, string? returnUrl, ExternalLoginProviders providers, SignInManager<IdentityUser> signInManager) =>
     {
       var configured = providers.Find(provider);
@@ -154,6 +195,13 @@ public static class AuthEndpoints
       Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken }));
 
     return app;
+  }
+
+  /// <summary>The part of the e-mail before '@', without control characters, cut to the display name limit.</summary>
+  public static string AccessDisplayName(string email)
+  {
+    var local = new string(email.Split('@')[0].Where(c => !char.IsControl(c)).ToArray()).Trim();
+    return local.Length > ProfileEndpoints.MaxDisplayNameLength ? local[..ProfileEndpoints.MaxDisplayNameLength].Trim() : local;
   }
 
   /// <summary>
