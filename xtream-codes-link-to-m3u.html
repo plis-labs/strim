@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14110e" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Xtream Codes link to a clean M3U playlist | Strim</title>
+    <meta name="description" content="Paste an Xtream Codes get.php link into Strim, switch off the IPTV groups you never watch and get a cleaned M3U file or a player link." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://strim.plis.dev/xtream-codes-link-to-m3u.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Strim" />
+    <meta property="og:url" content="https://strim.plis.dev/xtream-codes-link-to-m3u.html" />
+    <meta property="og:title" content="Xtream Codes link to a clean M3U playlist" />
+    <meta property="og:description" content="Paste an Xtream Codes get.php link into Strim, switch off the IPTV groups you never watch and get a cleaned M3U file or a player link." />
+    <meta property="og:image" content="https://strim.plis.dev/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Strim: the Watchlist group in an IPTV player on a TV, and the Library on a phone" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://strim.plis.dev/og-image.png" />
+    <meta name="twitter:title" content="Xtream Codes link to a clean M3U playlist" />
+    <meta name="twitter:description" content="Paste an Xtream Codes get.php link into Strim, switch off the IPTV groups you never watch and get a cleaned M3U file or a player link." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'self';" />
+    <link rel="icon" href="/logo-icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body class="site">
+    <header class="site-top">
+      <a href="/" class="brand" aria-label="Strim home">
+        <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      </a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+      <a class="btn btn-primary btn-sm site-cta" href="/app">Open app</a>
+    </header>
+
+    <main class="site-main">
+      <header class="page-head">
+        <span class="eyebrow">Guide</span>
+        <h1>An Xtream Codes link as a <em>clean M3U.</em></h1>
+        <p class="lead">Strim loads an Xtream Codes <code>get.php</code> link as it is and shows its groups. Switch off what you never watch, then download a cleaned M3U file or save the playlist for a player link.</p>
+      </header>
+
+      <ol class="guide">
+        <li>
+          <h2>Find the link</h2>
+          <p>Providers often send the M3U link together with the login. If you only have the server, username and password, the link usually has this shape:</p>
+          <p><code>http://provider.example:8080/<wbr>get.php?<wbr>username=…<wbr>&amp;password=…<wbr>&amp;type=m3u_plus<wbr>&amp;output=ts</code></p>
+          <p>The link contains your login, so paste it only into apps you trust.</p>
+        </li>
+        <li>
+          <h2>Paste it into Strim</h2>
+          <p>Open <a href="/app">the app</a>, paste the link and press <strong>Load groups</strong>. For <code>get.php</code> links, Strim also shows when the account is not active and how many of its connections are in use.</p>
+        </li>
+        <li>
+          <h2>Switch off what you never watch</h2>
+          <p>Switch off groups one by one, or press <strong>All on</strong> or <strong>All off</strong> to change every visible group at once. <strong>Undo</strong> brings back the last bulk change.</p>
+        </li>
+        <li>
+          <h2>Download, or save for a player link</h2>
+          <p><strong>Download</strong> gives you the cleaned .m3u file, no account needed.</p>
+          <p>To get a player link instead, sign in and press <strong>Save</strong>. A player link holds a random code, never the provider’s address or your login, so your login stays out of the players.</p>
+        </li>
+      </ol>
+
+      <section class="section" aria-labelledby="limits-title">
+        <div class="section-head">
+          <h2 id="limits-title">What Strim does not do</h2>
+          <p>Strim reads the playlist from the link and gives back an M3U. It does not offer an Xtream Codes login to players, and it does not merge several accounts into one list.</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="faq-title">
+        <div class="section-head">
+          <h2 id="faq-title">Questions</h2>
+        </div>
+        <div class="faq">
+          <details class="card">
+            <summary>Is it safe to paste the link?</summary>
+            <p>The link holds your login, so give it only to apps you trust. Strim’s player link keeps it out of the players: they get a random code instead.</p>
+          </details>
+          <details class="card">
+            <summary>Does Strim need my username and password separately?</summary>
+            <p>No. The link carries them.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="related-title">
+        <div class="section-head">
+          <h2 id="related-title">Related guides</h2>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <h3><a href="one-playlist-link-for-all-players.html">One playlist link for all your players</a></h3>
+            <p>Give every player the same link; each refresh applies your choices.</p>
+          </article>
+          <article class="card">
+            <h3><a href="remove-groups-from-m3u-playlist.html">Remove groups from an M3U playlist</a></h3>
+            <p>Switch off the groups you never watch, then download the cleaned list.</p>
+          </article>
+          <article class="card">
+            <h3><a href="guides.html">All guides</a></h3>
+            <p>Every guide for problems with an IPTV playlist.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="cta-band" aria-labelledby="cta-title">
+        <div>
+          <h2 id="cta-title">Try it with your playlist</h2>
+          <p>Free, no account needed to start.</p>
+        </div>
+        <a class="btn btn-primary btn-lg" href="/app">Open Strim</a>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      <p>Free M3U playlist editor and library. Open source on <a href="https://github.com/plis-labs/strim" rel="noopener">GitHub</a>.</p>
+      <nav aria-label="Footer">
+        <a href="/app">App</a>
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="guides.html">Guides</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+    </footer>
+  </body>
+</html>
