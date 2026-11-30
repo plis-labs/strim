@@ -122,33 +122,43 @@ public static class AuthEndpoints
         return Results.Conflict(new { error = "An account with this name already exists. Choose 'I already have a Strim account' to connect it." });
       }
 
-      // The user, its display name and its login reach the database in one SaveChanges, which is one transaction:
-      // an interrupted request leaves no account without a login. The name is the address Access verified, so it is
-      // stored as it is, without the user-name character rule that refuses an apostrophe in the local part.
-      var user = new IdentityUser
+      // The name is the address Access verified, so the user-name character rule, which refuses an apostrophe in the
+      // local part, does not apply to it; every other user rule does. The user manager lives for this request only.
+      for (var i = 0; i < userManager.UserValidators.Count; i++)
       {
-        UserName = identity.Email,
-        NormalizedUserName = userManager.NormalizeName(identity.Email),
-        Email = identity.Email,
-        NormalizedEmail = userManager.NormalizeEmail(identity.Email),
-        LockoutEnabled = true,
-        SecurityStamp = Guid.NewGuid().ToString(),
-      };
-      db.Users.Add(user);
-      db.Entry(user).Property<string?>(AppDbContext.DisplayNameProperty).CurrentValue = AccessDisplayName(identity.Email);
-      db.UserLogins.Add(new IdentityUserLogin<string>
-      {
-        LoginProvider = CloudflareAccess.LoginProvider,
-        ProviderKey = identity.Subject,
-        ProviderDisplayName = "Cloudflare Access",
-        UserId = user.Id,
-      });
+        if (userManager.UserValidators[i] is UserValidator<IdentityUser> rules)
+        {
+          userManager.UserValidators[i] = new VerifiedEmailUserValidator(rules);
+        }
+      }
+
+      // Creation, display name and login share one transaction: a failed link leaves no account behind.
+      var user = new IdentityUser { UserName = identity.Email, Email = identity.Email, LockoutEnabled = true };
+      await using var transaction = await db.Database.BeginTransactionAsync();
+      IdentityResult result;
+      Exception? failure = null;
       try
       {
-        await db.SaveChangesAsync();
+        result = await userManager.CreateAsync(user);
+        if (result.Succeeded)
+        {
+          db.Entry(user).Property<string?>(AppDbContext.DisplayNameProperty).CurrentValue = AccessDisplayName(identity.Email);
+          result = await userManager.AddLoginAsync(user, new UserLoginInfo(CloudflareAccess.LoginProvider, identity.Subject, "Cloudflare Access"));
+        }
       }
       catch (DbUpdateException ex)
       {
+        result = IdentityResult.Failed();
+        failure = ex;
+      }
+
+      if (result.Succeeded)
+      {
+        await transaction.CommitAsync();
+      }
+      else
+      {
+        await transaction.RollbackAsync();
         db.ChangeTracker.Clear();
         // A parallel request took the name or the login first: answer as if it had finished before this one.
         if (await userManager.FindByLoginAsync(CloudflareAccess.LoginProvider, identity.Subject) is not null)
@@ -159,7 +169,7 @@ public static class AuthEndpoints
         {
           return Results.Conflict(new { error = "An account with this name already exists. Choose 'I already have a Strim account' to connect it." });
         }
-        logger.LogError(ex, "Creating a Cloudflare Access account failed");
+        logger.LogError(failure, "Creating a Cloudflare Access account failed: {Errors}", string.Join(" ", result.Errors.Select(e => e.Code)));
         return Results.Problem("Account creation failed due to an internal error", statusCode: 500);
       }
 
@@ -224,12 +234,12 @@ public static class AuthEndpoints
     return app;
   }
 
-  /// <summary>The part of the e-mail before '@', without control characters, cut to the display name limit.</summary>
   /// <summary>No password and no login but the Cloudflare Access one: the account <c>/access/register</c> creates.</summary>
   private static async Task<bool> IsAccessOnlyAsync(UserManager<IdentityUser> userManager, IdentityUser user) =>
     !await userManager.HasPasswordAsync(user)
     && (await userManager.GetLoginsAsync(user)).All(login => login.LoginProvider == CloudflareAccess.LoginProvider);
 
+  /// <summary>The part of the e-mail before '@', without control characters, cut to the display name limit.</summary>
   public static string AccessDisplayName(string email)
   {
     var local = new string(email.Split('@')[0].Where(c => !char.IsControl(c)).ToArray()).Trim();
@@ -249,4 +259,16 @@ public static class AuthEndpoints
     Uri.TryCreate(returnUrl, UriKind.Relative, out _)
       ? returnUrl
       : AppPath;
+
+  /// <summary>The default user rules without the user-name character rule, for a name Cloudflare Access verified.</summary>
+  private sealed class VerifiedEmailUserValidator(UserValidator<IdentityUser> rules) : IUserValidator<IdentityUser>
+  {
+    public async Task<IdentityResult> ValidateAsync(UserManager<IdentityUser> manager, IdentityUser user)
+    {
+      var errors = (await rules.ValidateAsync(manager, user)).Errors
+        .Where(error => error.Code != nameof(IdentityErrorDescriber.InvalidUserName))
+        .ToArray();
+      return errors.Length == 0 ? IdentityResult.Success : IdentityResult.Failed(errors);
+    }
+  }
 }
