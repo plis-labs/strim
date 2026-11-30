@@ -10,16 +10,17 @@ public class GuidesTests
 {
   private static string Read(string file) => File.ReadAllText(Path.Combine(StrimAppFactory.RepositoryRoot(), file));
 
-  /// <summary>The body of every <c>&lt;article class="card"&gt;</c> of <c>guides.html</c>.</summary>
+  /// <summary>The body of every <c>&lt;article&gt;</c> of <c>guides.html</c>, whatever its attributes, so that no
+  /// spelling of a card's opening tag drops its guide from the checks.</summary>
   private static List<string> HubCards() =>
-    Regex.Matches(Read("guides.html"), "<article\\s+class=\"card\"\\s*>(.*?)</article>", RegexOptions.Singleline)
+    Regex.Matches(Read("guides.html"), "<article\\b[^>]*>(.*?)</article>", RegexOptions.Singleline)
       .Select(m => m.Groups[1].Value)
       .ToList();
 
   /// <summary>The page that a card's <c>&lt;h3&gt;</c> links, or null when its heading links nothing.</summary>
   private static string? HeadingLink(string card)
   {
-    var match = Regex.Match(card, "<h3[^>]*>\\s*<a\\s(?:[^>]*\\s)?href=\"([^\"]+)\"", RegexOptions.Singleline);
+    var match = Regex.Match(card, "<h3[^>]*>\\s*<a\\s(?:[^>]*\\s)?href\\s*=\\s*[\"']?([^\"'\\s>]+)", RegexOptions.Singleline);
     return match.Success ? match.Groups[1].Value : null;
   }
 
@@ -40,6 +41,8 @@ public class GuidesTests
   {
     var cards = HubCards();
     Assert.NotEmpty(cards);
+    // Every article keeps the card shape the story names; another spelling fails here instead of passing unseen.
+    Assert.Equal(cards.Count, Regex.Matches(Read("guides.html"), "<article\\s+class=\"card\">").Count);
     // A card whose heading links nothing would drop its guide from the theory below without a failure.
     Assert.All(cards, card => Assert.True(HeadingLink(card) is not null, $"hub card without a heading link: {card.Trim()}"));
     var guides = LinkedGuides();
