@@ -149,13 +149,12 @@ public class GuidesTests
     Assert.Contains(guide, LinkedGuides());
     var html = Markup(guide);
     Assert.Contains("largest", html, StringComparison.OrdinalIgnoreCase);
-    // The guide may name players, but never with a number: no limit or behaviour of a named player. The format name
-    // M3U (or M3U8) is not a number, so it is removed before the check.
+    // The guide may name players, but never with a number: no limit or behaviour of a named player.
     string[] players = ["TiviMate", "IPTV Smarters", "OTT Navigator", "GSE Smart IPTV"];
     var paragraphs = Regex.Matches(html, "<p\\b[^>]*>(.*?)</p>", RegexOptions.Singleline).Select(m => m.Groups[1].Value).ToList();
     Assert.Contains(paragraphs, p => players.Any(p.Contains));
     Assert.All(paragraphs.Where(p => players.Any(p.Contains)),
-      p => Assert.False(Regex.IsMatch(Regex.Replace(p, "M3U8?", ""), "\\d"), $"a paragraph names a player next to a number: {p.Trim()}"));
+      p => Assert.False(Regex.IsMatch(p, "\\d"), $"a paragraph names a player next to a number: {p.Trim()}"));
   }
 
   [Fact]
