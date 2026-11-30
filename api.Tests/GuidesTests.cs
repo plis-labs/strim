@@ -158,6 +158,18 @@ public class GuidesTests
   }
 
   [Fact]
+  public void OnePlayerLinkGuide_NamesTheLastGoodListAndTheRandomCode_AndSaysItDoesNotHostOrPlayStreams()
+  {
+    const string guide = "one-playlist-link-for-all-players.html";
+    Assert.Contains(guide, LinkedGuides());
+    var html = Markup(guide);
+    Assert.True(html.Contains("last list that worked") || html.Contains("last good list"), "the guide does not name the last good list.");
+    Assert.Contains("random code", html);
+    var sentences = Regex.Split(Regex.Replace(html, "<[^>]+>", " "), "(?<=[.!?:;])\\s+");
+    Assert.Contains(sentences, s => s.Contains("does not") && Regex.IsMatch(s, "\\b(host|play)\\b") && s.Contains("stream"));
+  }
+
+  [Fact]
   public void Hub_MarksItsOwnFooterLinkAsTheCurrentPage()
   {
     Assert.Contains("<a href=\"guides.html\" aria-current=\"page\">Guides</a>", Footer("guides.html"));
