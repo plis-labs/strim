@@ -12,7 +12,7 @@ COPY . .
 # Every stylesheet and script in the repository root is shipped, so a new front-end file needs no
 # change here.
 RUN mkdir -p api/wwwroot && \
-    cp index.html app.html features.html how-to-use.html comparison.html guides.html 404.html 500.html 50x.html api/wwwroot/ && \
+    cp index.html app.html features.html how-to-use.html comparison.html guides.html remove-groups-from-m3u-playlist.html 404.html 500.html 50x.html api/wwwroot/ && \
     cp *.css *.js robots.txt sitemap.xml tmdb-logo.svg logo-icon.svg og-image.png api/wwwroot/ && \
     cp -r fonts api/wwwroot/
 

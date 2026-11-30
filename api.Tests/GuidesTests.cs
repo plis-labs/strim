@@ -129,6 +129,15 @@ public class GuidesTests
   }
 
   [Fact]
+  public void RemoveGroupsGuide_NamesSwitchOffAndDownload_AndLinksTheComparison()
+  {
+    var html = Markup("remove-groups-from-m3u-playlist.html");
+    Assert.True(html.Contains("Switch off") || html.Contains("switch off"), "the guide does not name switching off.");
+    Assert.Contains("Download", html);
+    Assert.Contains("comparison.html", AnchorHrefs(html));
+  }
+
+  [Fact]
   public void Hub_MarksItsOwnFooterLinkAsTheCurrentPage()
   {
     Assert.Contains("<a href=\"guides.html\" aria-current=\"page\">Guides</a>", Footer("guides.html"));
