@@ -204,7 +204,7 @@ public class SitemapRobotsTests
   }
 
   /// <summary>The source arguments of every <c>cp</c> command whose destination is exactly <c>api/wwwroot/</c>.</summary>
-  private static HashSet<string> WwwrootCopySources(string dockerfile) =>
+  internal static HashSet<string> WwwrootCopySources(string dockerfile) =>
     dockerfile.Split('\n')
       .Select(l => l.Trim().TrimEnd('\\').Trim())
       .Select(l => l.EndsWith("&&", StringComparison.Ordinal) ? l[..^2].Trim() : l)

@@ -114,7 +114,7 @@ public class SeoHeadTests
     Assert.Equal("IHDR", Encoding.ASCII.GetString(bytes, 12, 4));
     Assert.Equal(1200, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4)));
     Assert.Equal(630, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4)));
-    Assert.Matches(new Regex(@"cp [^\n]*og-image\.png[^\n]* api/wwwroot/"), Read("Dockerfile"));
+    Assert.Contains("og-image.png", SitemapRobotsTests.WwwrootCopySources(Read("Dockerfile")));
   }
 
   [Theory]
