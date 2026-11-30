@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14110e" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <title>M3U playlist too big for your IPTV player? | Strim</title>
+    <meta name="description" content="Is your IPTV provider’s M3U playlist too big for your player? Strim keeps only the groups you watch, so the player gets a smaller list." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://strim.plis.dev/m3u-playlist-too-big.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Strim" />
+    <meta property="og:url" content="https://strim.plis.dev/m3u-playlist-too-big.html" />
+    <meta property="og:title" content="M3U playlist too big for your IPTV player?" />
+    <meta property="og:description" content="Is your IPTV provider’s M3U playlist too big for your player? Strim keeps only the groups you watch, so the player gets a smaller list." />
+    <meta property="og:image" content="https://strim.plis.dev/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Strim: the Watchlist group in an IPTV player on a TV, and the Library on a phone" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://strim.plis.dev/og-image.png" />
+    <meta name="twitter:title" content="M3U playlist too big for your IPTV player?" />
+    <meta name="twitter:description" content="Is your IPTV provider’s M3U playlist too big for your player? Strim keeps only the groups you watch, so the player gets a smaller list." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'self';" />
+    <link rel="icon" href="/logo-icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body class="site">
+    <header class="site-top">
+      <a href="/" class="brand" aria-label="Strim home">
+        <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      </a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+      <a class="btn btn-primary btn-sm site-cta" href="/app">Open app</a>
+    </header>
+
+    <main class="site-main">
+      <header class="page-head">
+        <span class="eyebrow">Guide</span>
+        <h1>M3U playlist too big for <em>your player?</em></h1>
+        <p class="lead">Cut the list down to the groups you watch before it reaches the player. Strim reads the provider’s list on its server and gives the player only the groups you keep.</p>
+      </header>
+
+      <ol class="guide">
+        <li>
+          <h2>Paste your provider’s link</h2>
+          <p>Open <a href="/app">the app</a>, paste the M3U or M3U8 link and press <strong>Load groups</strong>. Strim’s server downloads the list, streams it to disk and reads it line by line, so your phone or TV never parses the whole file.</p>
+          <p>Strim supports lists with up to 10,000 groups; a very large list can take up to a minute to load.</p>
+        </li>
+        <li>
+          <h2>Sort groups by largest</h2>
+          <p>Sort by <strong>Largest</strong> to see where the size comes from. Every group shows its number of entries, and its marker shows its type: a circle for live TV, a diamond for movies, a square for series.</p>
+        </li>
+        <li>
+          <h2>Switch off the big groups you do not use</h2>
+          <p>Good candidates are films and series in languages you do not speak and 24/7 channels that loop one show. <strong>Hide adult groups</strong> turns off every adult group with one switch.</p>
+          <p>The bar at the bottom shows how many entries are still on, and <strong>Undo</strong> brings back the last bulk change.</p>
+        </li>
+        <li>
+          <h2>Give the player the smaller list</h2>
+          <p><strong>Download</strong> gives you the cleaned .m3u file, no account needed.</p>
+          <p>To keep it small at every refresh, sign in, press <strong>Save</strong> and add the <strong>player link</strong> to your player instead. Each time the player refreshes, Strim reads the provider’s current list and applies your choices.</p>
+          <p>It works with any app that takes an M3U URL or file, for example TiviMate, IPTV Smarters, VLC, Kodi (PVR IPTV Simple), OTT Navigator and GSE Smart IPTV.</p>
+        </li>
+      </ol>
+
+      <section class="section" aria-labelledby="limits-title">
+        <div class="section-head">
+          <h2 id="limits-title">What Strim does not do</h2>
+          <p>Some players and TV sticks load very large lists slowly or stop. Strim makes a list smaller only by switching off whole groups: it cannot shrink one huge group from your provider except by switching it off.</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="faq-title">
+        <div class="section-head">
+          <h2 id="faq-title">Questions</h2>
+        </div>
+        <div class="faq">
+          <details class="card">
+            <summary>Will my player still get updates?</summary>
+            <p>With the player link, yes: every refresh starts from the provider’s current list. A downloaded file stays as it was when you downloaded it.</p>
+          </details>
+          <details class="card">
+            <summary>What if the provider is slow?</summary>
+            <p>When the provider or Strim has a problem, the player link answers with the last list that worked instead of an error.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="related-title">
+        <div class="section-head">
+          <h2 id="related-title">Related guides</h2>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <h3><a href="remove-groups-from-m3u-playlist.html">Remove groups from an M3U playlist</a></h3>
+            <p>Switch off the groups you never watch, then download the cleaned list.</p>
+          </article>
+          <article class="card">
+            <h3><a href="hide-adult-groups-in-iptv-playlist.html">Hide adult groups in an IPTV playlist</a></h3>
+            <p>Turn off every adult group with one switch.</p>
+          </article>
+          <article class="card">
+            <h3><a href="guides.html">All guides</a></h3>
+            <p>Every guide for problems with an IPTV playlist.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="cta-band" aria-labelledby="cta-title">
+        <div>
+          <h2 id="cta-title">Try it with your playlist</h2>
+          <p>Free, no account needed to start.</p>
+        </div>
+        <a class="btn btn-primary btn-lg" href="/app">Open Strim</a>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      <p>Free M3U playlist editor and library. Open source on <a href="https://github.com/plis-labs/strim" rel="noopener">GitHub</a>.</p>
+      <nav aria-label="Footer">
+        <a href="/app">App</a>
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="guides.html">Guides</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+    </footer>
+  </body>
+</html>
