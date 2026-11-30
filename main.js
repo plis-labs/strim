@@ -159,8 +159,8 @@ function toast(message, { error = false, duration = 3200, action = null } = {}) 
   if (action) {
     el.append(h('button', { class: 'toast-action', type: 'button', onclick: action.onClick }, action.label));
   }
-  // A modal sheet covers the page and makes it inert, so a toast must live inside the open sheet to be seen and read.
-  const host = document.querySelector('dialog:modal') || toastsHome;
+  // The pending Access sheet is modal and makes the page inert, so its toasts must live inside it to be seen and read.
+  const host = state.access.accessLinkPending && accountDialog.open ? accountDialog : toastsHome;
   if (toasts.parentElement !== host) host.append(toasts);
   toasts.append(el);
   while (toasts.children.length > 3) toasts.firstChild.remove();
@@ -626,10 +626,14 @@ async function submitAuth(mode, userInput, passInput, button) {
 async function registerWithAccess(button) {
   button.disabled = true;
   try {
-    await api('/auth/access/register', { method: 'POST' });
-    csrfToken = null;
-    state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };
+    // A retry after a failed session refresh must not register a second time: that answers 409.
+    if (!state.access.registered) {
+      await api('/auth/access/register', { method: 'POST' });
+      csrfToken = null;
+      state.access = { ...state.access, registered: true };
+    }
     state.user = await api('/auth/me');
+    state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };
     await loadPlaylists();
     accountDialog.close();
     toast('Welcome to Strim');
