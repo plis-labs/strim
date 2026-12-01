@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14110e" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Find duplicate channels in an M3U playlist | Strim</title>
+    <meta name="description" content="Find duplicate channels in your IPTV M3U playlist. Strim reports duplicates and quality variants and removes nothing on its own." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://strim.plis.dev/find-duplicate-channels-in-m3u.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Strim" />
+    <meta property="og:url" content="https://strim.plis.dev/find-duplicate-channels-in-m3u.html" />
+    <meta property="og:title" content="Find duplicate channels in an M3U playlist" />
+    <meta property="og:description" content="Find duplicate channels in your IPTV M3U playlist. Strim reports duplicates and quality variants and removes nothing on its own." />
+    <meta property="og:image" content="https://strim.plis.dev/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Strim: the Watchlist group in an IPTV player on a TV, and the Library on a phone" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://strim.plis.dev/og-image.png" />
+    <meta name="twitter:title" content="Find duplicate channels in an M3U playlist" />
+    <meta name="twitter:description" content="Find duplicate channels in your IPTV M3U playlist. Strim reports duplicates and quality variants and removes nothing on its own." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'self';" />
+    <link rel="icon" href="/logo-icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body class="site">
+    <header class="site-top">
+      <a href="/" class="brand" aria-label="Strim home">
+        <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      </a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+      <a class="btn btn-primary btn-sm site-cta" href="/app">Open app</a>
+    </header>
+
+    <main class="site-main">
+      <header class="page-head">
+        <span class="eyebrow">Guide</span>
+        <h1>Find duplicate channels in <em>an M3U playlist</em></h1>
+        <p class="lead">Strim’s <strong>Duplicates &amp; variants</strong> report lists the duplicates in your playlist. It reports them and removes nothing: you decide which groups to keep. Strim does not remove single duplicate entries; it works on whole groups.</p>
+      </header>
+
+      <ol class="guide">
+        <li>
+          <h2>Load the playlist in Strim</h2>
+          <p>Open <a href="/app">the app</a>, paste your provider’s M3U or M3U8 link and press <strong>Load groups</strong>.</p>
+        </li>
+        <li>
+          <h2>Open Duplicates &amp; variants</h2>
+          <p>Press <strong>Duplicates &amp; variants</strong> above the groups. Strim checks the playlist and shows how many duplicate sets and variant groups it found, and how many entries it checked.</p>
+        </li>
+        <li>
+          <h2>Read the two kinds</h2>
+          <p><strong>Duplicates</strong> are entries with the same <code>tvg-id</code> or the same stream address.</p>
+          <p><strong>Variants</strong> are entries with the same name and different quality words, such as HD, FHD or 4K. For example, “Sample Sport HD” and “Sample Sport 4K” are variants of one channel.</p>
+          <p>Each set shows its entries and the groups they are in.</p>
+        </li>
+        <li>
+          <h2>Switch off groups that only repeat another group</h2>
+          <p>When the sets show that a group only repeats what another group already has, switch off the group you do not need. The report itself switches nothing off and removes nothing.</p>
+        </li>
+      </ol>
+
+      <section class="section" aria-labelledby="limits-title">
+        <div class="section-head">
+          <h2 id="limits-title">What Strim does not do</h2>
+          <p>Strim does not remove single duplicate entries. It reports them, and it works on whole groups. To delete single channels, a <a href="comparison.html">full playlist editor</a> is the better choice.</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="faq-title">
+        <div class="section-head">
+          <h2 id="faq-title">Questions</h2>
+        </div>
+        <div class="faq">
+          <details class="card">
+            <summary>Does Strim delete the duplicates?</summary>
+            <p>No. The report only lists them; nothing is switched off or removed. You decide which groups to switch off.</p>
+          </details>
+          <details class="card">
+            <summary>What is the difference between a duplicate and a variant?</summary>
+            <p>A duplicate has the same <code>tvg-id</code> or the same stream address as another entry. A variant has the same name with different quality words, such as HD, FHD or 4K.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="related-title">
+        <div class="section-head">
+          <h2 id="related-title">Related guides</h2>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <h3><a href="remove-groups-from-m3u-playlist.html">Remove groups from an M3U playlist</a></h3>
+            <p>Switch off the groups you never watch, then download the cleaned list.</p>
+          </article>
+          <article class="card">
+            <h3><a href="m3u-playlist-too-big.html">M3U playlist too big for your player?</a></h3>
+            <p>Keep only the groups you watch, so the player gets a smaller list.</p>
+          </article>
+          <article class="card">
+            <h3><a href="guides.html">All guides</a></h3>
+            <p>Every guide for problems with an IPTV playlist.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="cta-band" aria-labelledby="cta-title">
+        <div>
+          <h2 id="cta-title">Try it with your playlist</h2>
+          <p>Free, no account needed to start.</p>
+        </div>
+        <a class="btn btn-primary btn-lg" href="/app">Open Strim</a>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span class="wordmark" aria-hidden="true">str<span class="wm-i">ı<span class="wm-dot"></span></span>m</span>
+      <p>Free M3U playlist editor and library. Open source on <a href="https://github.com/plis-labs/strim" rel="noopener">GitHub</a>.</p>
+      <nav aria-label="Footer">
+        <a href="/app">App</a>
+        <a href="features.html">Features</a>
+        <a href="how-to-use.html">How to use</a>
+        <a href="guides.html">Guides</a>
+        <a href="comparison.html">Compare</a>
+      </nav>
+    </footer>
+  </body>
+</html>
