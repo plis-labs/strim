@@ -187,6 +187,16 @@ public class GuidesTests
   }
 
   [Fact]
+  public void DuplicatesGuide_NamesTheReport_AndSaysItRemovesNothing()
+  {
+    const string guide = "find-duplicate-channels-in-m3u.html";
+    Assert.Contains(guide, LinkedGuides());
+    var html = Markup(guide);
+    Assert.Contains("Duplicates &amp; variants", html);
+    Assert.True(html.Contains("does not remove") || html.Contains("removes nothing"), "the guide does not say that Strim removes nothing.");
+  }
+
+  [Fact]
   public void Hub_MarksItsOwnFooterLinkAsTheCurrentPage()
   {
     Assert.Contains("<a href=\"guides.html\" aria-current=\"page\">Guides</a>", Footer("guides.html"));
