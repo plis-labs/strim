@@ -636,7 +636,7 @@ library.css         Library components
 site.css            Landing, guides and error pages
 main.js             Editor logic (router, playlists, group picker, sheets)
 library.js          Library logic (tabs, rows, search, film and series cards, marks)
-features.html, how-to-use.html, comparison.html, guides.html, remove-groups-from-m3u-playlist.html, m3u-playlist-too-big.html, one-playlist-link-for-all-players.html    Guide and comparison pages
+features.html, how-to-use.html, comparison.html, guides.html, remove-groups-from-m3u-playlist.html, m3u-playlist-too-big.html, one-playlist-link-for-all-players.html, xtream-codes-link-to-m3u.html    Guide and comparison pages
 404.html, 500.html, 50x.html    Error pages
 fonts/              Self-hosted Bricolage Grotesque and Figtree (woff2, OFL)
 logo-icon.svg, logo-wordmark.svg    Logo mark and wordmark
