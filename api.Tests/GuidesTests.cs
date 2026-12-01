@@ -170,6 +170,23 @@ public class GuidesTests
   }
 
   [Fact]
+  public void XtreamCodesGuide_ShowsAGetPhpExampleLink_OnlyWithTheMadeUpHost()
+  {
+    const string guide = "xtream-codes-link-to-m3u.html";
+    Assert.Contains(guide, LinkedGuides());
+    var html = Markup(guide);
+    // The example may carry <wbr> line breaks for phone widths; without its tags it is the plain link.
+    var examples = Regex.Matches(html, "<code>(.*?)</code>", RegexOptions.Singleline)
+      .Select(m => Regex.Replace(m.Groups[1].Value, "<[^>]+>", ""))
+      .Where(e => e.Contains("get.php"))
+      .ToList();
+    Assert.Contains(examples, e => e.Contains("provider.example"));
+    // Every host in an example link is the made-up one, so no real provider address slips into the guide.
+    var hosts = examples.SelectMany(e => Regex.Matches(e, "https?://([^/:?\\s]+)").Select(m => m.Groups[1].Value));
+    Assert.All(hosts, host => Assert.Equal("provider.example", host));
+  }
+
+  [Fact]
   public void Hub_MarksItsOwnFooterLinkAsTheCurrentPage()
   {
     Assert.Contains("<a href=\"guides.html\" aria-current=\"page\">Guides</a>", Footer("guides.html"));
