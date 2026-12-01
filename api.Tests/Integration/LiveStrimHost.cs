@@ -1,0 +1,24 @@
+using System.Net;
+
+namespace Api.Tests.Integration;
+
+/// <summary>
+/// Runs the real app with the real pages on Kestrel at 127.0.0.1 on a free port, so a real browser can reach it.
+/// Database, cache and stubbed upstream are those of <see cref="StrimAppFactory"/>.
+/// </summary>
+public sealed class LiveStrimHost : IDisposable
+{
+  public LiveStrimHost()
+  {
+    Factory.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+    Factory.StartServer();
+    BaseAddress = Factory.ClientOptions.BaseAddress;
+  }
+
+  public StrimAppFactory Factory { get; } = new() { WebRoot = StrimAppFactory.RepositoryRoot() };
+
+  /// <summary>The address the app listens on, for example http://127.0.0.1:54321/.</summary>
+  public Uri BaseAddress { get; }
+
+  public void Dispose() => Factory.Dispose();
+}

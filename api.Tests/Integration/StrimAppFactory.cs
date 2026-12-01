@@ -23,6 +23,9 @@ public sealed class StrimAppFactory : WebApplicationFactory<Program>
 
   private readonly string _root = Path.Combine(Path.GetTempPath(), $"strim-it-{Guid.NewGuid():N}");
 
+  /// <summary>The throwaway directory with the SQLite database and the playlist cache; deleted on dispose.</summary>
+  public string DataDirectory => _root;
+
   public Dictionary<string, string> UpstreamPlaylists { get; } = new()
   {
     [UpstreamUrl] = TestPlaylists.Mixed,
