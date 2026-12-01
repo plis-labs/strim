@@ -62,6 +62,7 @@ const menuDialog = document.getElementById('menu-dialog');
 const menuTitle = document.getElementById('menu-title');
 const menuBody = document.getElementById('menu-body');
 const toasts = document.getElementById('toasts');
+const toastsHome = toasts.parentElement;
 
 // ---------- DOM helpers ----------
 
@@ -158,6 +159,9 @@ function toast(message, { error = false, duration = 3200, action = null } = {}) 
   if (action) {
     el.append(h('button', { class: 'toast-action', type: 'button', onclick: action.onClick }, action.label));
   }
+  // The pending Access sheet is modal and makes the page inert, so its toasts must live inside it to be seen and read.
+  const host = state.access.accessLinkPending && accountDialog.open ? accountDialog : toastsHome;
+  if (toasts.parentElement !== host) host.append(toasts);
   toasts.append(el);
   while (toasts.children.length > 3) toasts.firstChild.remove();
   setTimeout(() => {
@@ -513,13 +517,27 @@ function showAvatarPane(root) {
   back.focus();
 }
 
-function openAccount(hint) {
+// While an Access identity waits for an account, the sheet opens on the welcome view; view 'connect' shows the form.
+function openAccount(hint, view = 'welcome') {
   accountBody.replaceChildren();
   accountDialog.classList.toggle('pf-sheet', Boolean(state.user));
   if (state.user) {
     accountTitle.textContent = 'Account';
     const first = showAccountMain(accountBody);
     setTimeout(() => first.focus(), 50);
+  } else if (state.access.accessLinkPending && view === 'welcome') {
+    accountTitle.textContent = 'Welcome to Strim';
+    const email = state.access.accessEmail;
+    const proceed = h('button', { class: 'btn btn-primary btn-access', type: 'button', disabled: accessRegistering, onclick: registerWithAccess },
+      h('span', { text: `Continue as ${email}` }));
+    accountBody.append(
+      h('div', { class: 'connect-card' },
+        h('p', { class: 'connect-card-title', text: 'You are signed in with Cloudflare' }),
+        h('p', { class: 'connect-card-body' },
+          'as ', h('strong', { text: email }), '. Strim sets up your account from that. No password needed.')),
+      h('div', { class: 'access-actions' }, proceed,
+        h('button', { class: 'text-btn', type: 'button', onclick: () => openAccount(hint, 'connect') }, 'I already have a Strim account')));
+    setTimeout(() => proceed.focus(), 50);
   } else {
     accountTitle.textContent = 'Sign in';
     const form = h('form', { class: 'stack', novalidate: true });
@@ -562,9 +580,12 @@ function openAccount(hint) {
     form.append(
       h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Username or email' }), user),
       h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Password' }), pass),
-      h('div', { class: 'row-actions' }, signIn, register)
+      h('div', { class: 'row-actions' }, signIn, connecting ? null : register)
     );
     accountBody.append(form);
+    if (connecting) {
+      accountBody.append(h('button', { class: 'text-btn', type: 'button', onclick: () => openAccount(hint) }, 'Create a new account instead'));
+    }
     setTimeout(() => user.focus(), 50);
   }
   if (!accountDialog.open) accountDialog.showModal();
@@ -599,6 +620,37 @@ async function submitAuth(mode, userInput, passInput, button) {
     toast(messages[err.status] || err.message, { error: true });
   } finally {
     button.disabled = false;
+  }
+}
+
+// True while Continue runs, so a Continue button drawn again after a switch to the connect view stays disabled.
+let accessRegistering = false;
+
+async function registerWithAccess() {
+  if (accessRegistering) return;
+  accessRegistering = true;
+  accountBody.querySelector('.btn-access')?.setAttribute('disabled', '');
+  try {
+    // A retry after a failed session refresh must not register a second time: that answers 409.
+    if (!state.access.registered) {
+      await api('/auth/access/register', { method: 'POST' });
+      csrfToken = null;
+      state.access = { ...state.access, registered: true };
+    }
+    state.user = await api('/auth/me');
+    await loadPlaylists();
+    // loadPlaylists drops the user on a 401 instead of throwing; the sheet stays open for a retry.
+    if (!state.user) throw new Error('Your account is ready, but Strim could not open it. Try again.');
+    state.access = { ...state.access, accessLinkPending: false, accessEmail: '' };
+    accountDialog.close();
+    toast('Welcome to Strim');
+    afterAuthChange();
+  } catch (err) {
+    toast(err.message, { error: true });
+    if (err.status === 409) openAccount(undefined, 'connect');
+  } finally {
+    accessRegistering = false;
+    accountBody.querySelector('.btn-access')?.removeAttribute('disabled');
   }
 }
 

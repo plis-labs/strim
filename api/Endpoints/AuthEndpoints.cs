@@ -4,6 +4,7 @@ using Api.Data;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace Api.Endpoints;
 
@@ -105,6 +106,77 @@ public static class AuthEndpoints
       return Results.Ok(new { active = access.Active, accessLinkPending = pending, accessEmail = pending ? identity!.Email : null });
     });
 
+    // A passwordless account for a verified Access identity that has none yet; it can sign in only through Access.
+    auth.MapPost("/access/register", async (CloudflareAccess access, UserManager<IdentityUser> userManager, SignInManager<IdentityUser> signInManager, AppDbContext db, HttpContext context) =>
+    {
+      if (!access.Active) return Results.NotFound();
+      var identity = context.Features.Get<CloudflareAccessIdentity>();
+      if (identity is null) return Results.Unauthorized();
+      if (await userManager.FindByLoginAsync(CloudflareAccess.LoginProvider, identity.Subject) is not null)
+      {
+        return Results.Conflict(new { error = "This Cloudflare identity already has a Strim account." });
+      }
+      // Never link or sign in to an existing account by e-mail: the other account stays untouched.
+      if (await userManager.FindByNameAsync(identity.Email) is not null)
+      {
+        return Results.Conflict(new { error = "An account with this name already exists. Choose 'I already have a Strim account' to connect it." });
+      }
+
+      // The name is the address Access verified, so the user-name character rule, which refuses an apostrophe in the
+      // local part, does not apply to it; every other user rule does. The user manager lives for this request only.
+      for (var i = 0; i < userManager.UserValidators.Count; i++)
+      {
+        if (userManager.UserValidators[i] is UserValidator<IdentityUser> rules)
+        {
+          userManager.UserValidators[i] = new VerifiedEmailUserValidator(rules);
+        }
+      }
+
+      // Creation, display name and login share one transaction: a failed link leaves no account behind.
+      var user = new IdentityUser { UserName = identity.Email, Email = identity.Email, LockoutEnabled = true };
+      await using var transaction = await db.Database.BeginTransactionAsync();
+      IdentityResult result;
+      Exception? failure = null;
+      try
+      {
+        result = await userManager.CreateAsync(user);
+        if (result.Succeeded)
+        {
+          db.Entry(user).Property<string?>(AppDbContext.DisplayNameProperty).CurrentValue = AccessDisplayName(identity.Email);
+          result = await userManager.AddLoginAsync(user, new UserLoginInfo(CloudflareAccess.LoginProvider, identity.Subject, "Cloudflare Access"));
+        }
+      }
+      catch (DbUpdateException ex)
+      {
+        result = IdentityResult.Failed();
+        failure = ex;
+      }
+
+      if (result.Succeeded)
+      {
+        await transaction.CommitAsync();
+      }
+      else
+      {
+        await transaction.RollbackAsync();
+        db.ChangeTracker.Clear();
+        // A parallel request took the name or the login first: answer as if it had finished before this one.
+        if (await userManager.FindByLoginAsync(CloudflareAccess.LoginProvider, identity.Subject) is not null)
+        {
+          return Results.Conflict(new { error = "This Cloudflare identity already has a Strim account." });
+        }
+        if (await userManager.FindByNameAsync(identity.Email) is not null)
+        {
+          return Results.Conflict(new { error = "An account with this name already exists. Choose 'I already have a Strim account' to connect it." });
+        }
+        logger.LogError(failure, "Creating a Cloudflare Access account failed: {Errors}", string.Join(" ", result.Errors.Select(e => e.Code)));
+        return Results.Problem("Account creation failed due to an internal error", statusCode: 500);
+      }
+
+      await signInManager.SignInAsync(user, isPersistent: false, authenticationMethod: CloudflareAccess.LoginProvider);
+      return Results.Ok(new { userName = user.UserName, email = user.Email });
+    }).RequireCsrfToken();
+
     auth.MapGet("/external/{provider}", (string provider, string? returnUrl, ExternalLoginProviders providers, SignInManager<IdentityUser> signInManager) =>
     {
       var configured = providers.Find(provider);
@@ -137,6 +209,12 @@ public static class AuthEndpoints
           user = new IdentityUser { UserName = userName, Email = email };
           if (!(await userManager.CreateAsync(user)).Succeeded) return Results.Redirect(failed);
         }
+        else if (await IsAccessOnlyAsync(userManager, user))
+        {
+          // An account set up through Cloudflare Access signs in only through Access; another provider would
+          // keep it reachable after Access is switched off.
+          return Results.Redirect(failed);
+        }
 
         if (!(await userManager.AddLoginAsync(user, info)).Succeeded) return Results.Redirect(failed);
         await signInManager.SignInAsync(user, isPersistent: false, authenticationMethod: info.LoginProvider);
@@ -156,6 +234,22 @@ public static class AuthEndpoints
     return app;
   }
 
+  /// <summary>No password and no login but the Cloudflare Access one: the account <c>/access/register</c> creates.</summary>
+  private static async Task<bool> IsAccessOnlyAsync(UserManager<IdentityUser> userManager, IdentityUser user) =>
+    !await userManager.HasPasswordAsync(user)
+    && (await userManager.GetLoginsAsync(user)).All(login => login.LoginProvider == CloudflareAccess.LoginProvider);
+
+  /// <summary>The part of the e-mail before '@', without control characters, cut to the display name limit.</summary>
+  public static string AccessDisplayName(string email)
+  {
+    var local = new string(email.Split('@')[0].Where(c => !char.IsControl(c)).ToArray()).Trim();
+    if (local.Length <= ProfileEndpoints.MaxDisplayNameLength) return local;
+    // Cutting between the halves of a surrogate pair would leave half a character behind.
+    var end = ProfileEndpoints.MaxDisplayNameLength;
+    if (char.IsHighSurrogate(local[end - 1])) end--;
+    return local[..end].Trim();
+  }
+
   /// <summary>
   /// Only same-site paths; "//host" and absolute URLs would make this an open redirect. Control characters are
   /// refused because browsers strip some of them, which turns "/\t/host" into "//host".
@@ -169,4 +263,16 @@ public static class AuthEndpoints
     Uri.TryCreate(returnUrl, UriKind.Relative, out _)
       ? returnUrl
       : AppPath;
+
+  /// <summary>The default user rules without the user-name character rule, for a name Cloudflare Access verified.</summary>
+  private sealed class VerifiedEmailUserValidator(UserValidator<IdentityUser> rules) : IUserValidator<IdentityUser>
+  {
+    public async Task<IdentityResult> ValidateAsync(UserManager<IdentityUser> manager, IdentityUser user)
+    {
+      var errors = (await rules.ValidateAsync(manager, user)).Errors
+        .Where(error => error.Code != nameof(IdentityErrorDescriber.InvalidUserName))
+        .ToArray();
+      return errors.Length == 0 ? IdentityResult.Success : IdentityResult.Failed(errors);
+    }
+  }
 }

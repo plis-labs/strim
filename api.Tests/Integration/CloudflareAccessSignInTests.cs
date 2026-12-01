@@ -3,11 +3,13 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Api.Configuration;
+using Api.Data;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -210,6 +212,216 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
       Assert.Null(state.AccessEmail);
     }
     Assert.False((await AccessAsync(Client(_factory, null))).Active);
+  }
+
+  private const string AccessRegister = "/api/auth/access/register";
+
+  [Fact]
+  public async Task AccessRegister_CreatesAPasswordlessLinkedAccount_AndSignsItIn()
+  {
+    var email = "new.person@example.test";
+    var client = Client(_app, Token("sub-signup", email: email));
+
+    var response = await client.PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    Assert.Contains(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("strim.auth="));
+    using (var scope = _app.Services.CreateScope())
+    {
+      var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+      var user = await users.FindByNameAsync(email);
+      Assert.NotNull(user);
+      Assert.Equal(email, user.Email);
+      Assert.Null(user.PasswordHash);
+      Assert.True(user.LockoutEnabled);
+      var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+      Assert.Equal("new.person", db.Entry(user).Property<string?>(AppDbContext.DisplayNameProperty).CurrentValue);
+      var login = Assert.Single(await users.GetLoginsAsync(user));
+      Assert.Equal((CloudflareAccess.LoginProvider, "sub-signup"), (login.LoginProvider, login.ProviderKey));
+    }
+
+    // The session cookie alone signs the new account in: without the token the Access middleware cannot.
+    client.Http.DefaultRequestHeaders.Remove(CloudflareAccess.TokenHeader);
+    var me = await client.Http.GetFromJsonAsync<JsonElement>("/api/auth/me");
+    Assert.Equal(email, me.GetProperty("userName").GetString());
+    Assert.Equal("access", me.GetProperty("signIn").GetProperty("method").GetString());
+
+    var again = await Client(_app, Token("sub-signup", email: email)).PostAsync(AccessRegister);
+    Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    Assert.Equal(1, await UserCountAsync(email));
+  }
+
+  [Fact]
+  public async Task AccessRegister_TakenUserName_Conflicts_AndLeavesTheOtherAccountUntouched()
+  {
+    var email = "taken@example.test";
+    using (var scope = _app.Services.CreateScope())
+    {
+      var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+      Assert.True((await users.CreateAsync(new IdentityUser { UserName = email, Email = email }, "Correct-Horse-1")).Succeeded);
+    }
+
+    var response = await Client(_app, Token("sub-taken", email: email)).PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    Assert.Contains("I already have a Strim account", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+    Assert.False(response.Headers.Contains("Set-Cookie") && response.Headers.GetValues("Set-Cookie").Any(c => c.StartsWith("strim.auth=")));
+    Assert.Equal(1, await UserCountAsync(email));
+    using (var scope = _app.Services.CreateScope())
+    {
+      var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+      Assert.Empty(await users.GetLoginsAsync((await users.FindByNameAsync(email))!));
+      Assert.Null(await users.FindByLoginAsync(CloudflareAccess.LoginProvider, "sub-taken"));
+    }
+  }
+
+  [Fact]
+  public async Task AccessRegister_EmailOfAnotherAccount_CreatesANewAccount_AndLeavesTheOtherOneUntouched()
+  {
+    var email = "shared.address@example.test";
+    string otherId;
+    using (var scope = _app.Services.CreateScope())
+    {
+      var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+      var other = new IdentityUser { UserName = "other-name", Email = email };
+      Assert.True((await users.CreateAsync(other, "Correct-Horse-1")).Succeeded);
+      Assert.True((await users.AddLoginAsync(other, new UserLoginInfo("github", "gh-other", "GitHub"))).Succeeded);
+      otherId = other.Id;
+    }
+    var client = Client(_app, Token("sub-shared", email: email));
+
+    var response = await client.PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    using (var scope = _app.Services.CreateScope())
+    {
+      var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+      var created = (await users.FindByLoginAsync(CloudflareAccess.LoginProvider, "sub-shared"))!;
+      Assert.NotEqual(otherId, created.Id);
+      Assert.Equal(email, created.UserName);
+      var otherLogin = Assert.Single(await users.GetLoginsAsync((await users.FindByIdAsync(otherId))!));
+      Assert.Equal(("github", "gh-other"), (otherLogin.LoginProvider, otherLogin.ProviderKey));
+    }
+    client.Http.DefaultRequestHeaders.Remove(CloudflareAccess.TokenHeader);
+    var me = await client.Http.GetFromJsonAsync<JsonElement>("/api/auth/me");
+    // The other account is "other-name", so this session belongs to the new account.
+    Assert.Equal(email, me.GetProperty("userName").GetString());
+  }
+
+  [Fact]
+  public async Task AccessRegister_LinkFails_Answers500_WithNoUserLoginOrSession()
+  {
+    var email = "link-fails@example.test";
+    using (var scope = _app.Services.CreateScope())
+    {
+      // The database refuses this one login, after the user row of the same request has been written.
+      await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync(
+        "CREATE TRIGGER IF NOT EXISTS fail_link BEFORE INSERT ON AspNetUserLogins WHEN NEW.ProviderKey = 'sub-link-fails' " +
+        "BEGIN SELECT RAISE(ABORT, 'link failed'); END;");
+    }
+
+    var response = await Client(_app, Token("sub-link-fails", email: email)).PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+    Assert.False(response.Headers.Contains("Set-Cookie") && response.Headers.GetValues("Set-Cookie").Any(c => c.StartsWith("strim.auth=")));
+    Assert.Equal(0, await UserCountAsync(email));
+    using var check = _app.Services.CreateScope();
+    Assert.Null(await check.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>().FindByLoginAsync(CloudflareAccess.LoginProvider, "sub-link-fails"));
+  }
+
+  [Fact]
+  public async Task AccessRegister_ConcurrentRequests_CreateOneUser_AndTheOtherConflicts()
+  {
+    var email = "race@example.test";
+    var requests = Enumerable.Range(0, 4)
+      .Select(i => Client(_app, Token($"sub-race-{i}", email: email)).PostAsync(AccessRegister));
+
+    var statuses = (await Task.WhenAll(requests)).Select(r => r.StatusCode).ToArray();
+
+    Assert.Single(statuses, HttpStatusCode.OK);
+    Assert.All(statuses.Where(s => s != HttpStatusCode.OK), s => Assert.Equal(HttpStatusCode.Conflict, s));
+    Assert.Equal(1, await UserCountAsync(email));
+  }
+
+  [Fact]
+  public async Task AccessRegister_AcceptsAnApostropheInTheVerifiedEmail_PasswordRegistrationStillRefusesIt()
+  {
+    var email = "o'neil@example.test";
+
+    var response = await Client(_app, Token("sub-apostrophe", email: email)).PostAsync(AccessRegister);
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    Assert.Equal(1, await UserCountAsync(email));
+    var password = await Client(_app, null).PostAsync("/api/auth/register", new { userName = "o'brien", password = "Correct-Horse-1" });
+    Assert.Equal(HttpStatusCode.BadRequest, password.StatusCode);
+  }
+
+  [Fact]
+  public async Task AccessOnlyAccount_IsNotLinkedToAnotherProvider()
+  {
+    var app = _app.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+      services.AddSingleton<IStartupFilter, ExternalSignInTests.ExternalSignInStartupFilter>()));
+    var client = Client(app, Token("sub-access-only", email: "access-only@example.test"));
+    (await client.PostAsync(AccessRegister)).EnsureSuccessStatusCode();
+
+    (await client.Http.GetAsync($"{ExternalSignInTests.SignInPath}?key=key-access-only&email=other@example.test")).EnsureSuccessStatusCode();
+    var callback = await client.Http.GetAsync("/api/auth/external-callback?returnUrl=/app");
+
+    Assert.EndsWith("?auth=failed", callback.Headers.Location!.OriginalString);
+    using var scope = app.Services.CreateScope();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+    var login = Assert.Single(await users.GetLoginsAsync((await users.FindByNameAsync("access-only@example.test"))!));
+    Assert.Equal(CloudflareAccess.LoginProvider, login.LoginProvider);
+  }
+
+  public static TheoryData<string, HttpStatusCode> AccessRegisterRefusals => new()
+  {
+    { "not-configured", HttpStatusCode.NotFound },
+    { "no-token", HttpStatusCode.Unauthorized },
+    { "signature", HttpStatusCode.Unauthorized },
+    { "audience", HttpStatusCode.Unauthorized },
+    { "no-email", HttpStatusCode.Unauthorized },
+    { "no-csrf", HttpStatusCode.BadRequest },
+  };
+
+  [Theory]
+  [MemberData(nameof(AccessRegisterRefusals))]
+  public async Task AccessRegister_Refused_CreatesNoAccount(string fault, HttpStatusCode expected)
+  {
+    var subject = $"sub-refused-{fault}";
+    var email = $"refused-{fault}@example.test";
+    var client = fault switch
+    {
+      "not-configured" => Client(_factory, Token(subject, email: email)),
+      "no-token" => Client(_app, null),
+      "signature" => Client(_app, Token(subject, email: email, key: OtherKey)),
+      "audience" => Client(_app, Token(subject, email: email, audience: "other-aud")),
+      "no-email" => Client(_app, Token(subject, email: null)),
+      _ => Client(_app, Token(subject, email: email)),
+    };
+
+    var response = await client.PostAsync(AccessRegister, withCsrf: fault != "no-csrf");
+
+    Assert.Equal(expected, response.StatusCode);
+    Assert.Equal(0, await UserCountAsync(email));
+    using var scope = _app.Services.CreateScope();
+    Assert.Null(await scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>().FindByLoginAsync(CloudflareAccess.LoginProvider, subject));
+  }
+
+  [Theory]
+  [InlineData("anna@example.test", "anna")]
+  [InlineData("an\u0001na@example.test", "anna")]
+  [InlineData("a-very-long-local-part-that-goes-beyond-forty-characters@example.test", "a-very-long-local-part-that-goes-beyond-")]
+  // A character outside the BMP across the 40th place is dropped whole, never split into half a surrogate pair.
+  [InlineData("a-local-part-of-thirty-nine-characters-\U0001F600x@example.test", "a-local-part-of-thirty-nine-characters-")]
+  public void AccessDisplayName_IsTheCleanLocalPart_CutToForty(string email, string expected) =>
+    Assert.Equal(expected, Api.Endpoints.AuthEndpoints.AccessDisplayName(email));
+
+  private async Task<int> UserCountAsync(string userName)
+  {
+    using var scope = _app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    return await db.Users.CountAsync(u => u.UserName == userName);
   }
 
   private static ApiClient Client(WebApplicationFactory<Program> app, string? token)

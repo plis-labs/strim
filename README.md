@@ -146,6 +146,11 @@ The public instance at `strim.plis.dev` runs on Coolify behind Cloudflare. It as
 Cloudflare Access sign-in on every page; only player links are reachable without it, so IPTV apps
 can fetch them.
 
+With Cloudflare Access on, a person without a Strim account can create one with one button
+("Continue as …"): the account takes the Access e-mail as its user name and has no password. Such
+an account signs in only through Cloudflare Access. Switching Access off locks these accounts out
+until they get a password.
+
 ## Documentation
 
 - [DESIGN.md](DESIGN.md): the Signal Paper design system for the app and the site

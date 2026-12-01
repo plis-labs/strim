@@ -2310,9 +2310,17 @@ select.input {
 .connect-card p { margin: 0; }
 .connect-card-title { font-weight: 750; }
 .connect-card-body { color: var(--ink-2); }
-.connect-card-body strong { color: var(--ink); font-weight: 650; }
+.connect-card-body strong { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
+/* Welcome view (#631): one button creates the account for the Access identity; a long e-mail ends in an ellipsis. */
+.access-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.btn-access { max-width: 100%; }
+.btn-access span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Quiet text button: switches between the welcome and the connect view. */
+.text-btn { position: relative; align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent-ink); font: 650 14px/1.4 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (min-width: 600px) { .share-list { display: none; } }
 @media (max-width: 599px) {
+  .btn-access { width: 100%; }
+  .text-btn::after { content: ""; position: absolute; inset: -13px 0; }
   .sharing-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .sharing-side { display: contents; }
   .sharing-card.is-invite { order: -1; }
@@ -2331,4 +2339,5 @@ select.input {
   .toast::before, .toast.error::before { forced-color-adjust: none; background: Highlight; }
   .connect-card { border: 1px solid CanvasText; }
   .connect-card::before { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+  .text-btn { color: LinkText; }
 }

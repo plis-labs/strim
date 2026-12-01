@@ -87,6 +87,15 @@ Status: green `--ok` ("In use" dot, success toast), `--warn-*` (expiry, sample n
   identity waits to be linked. `--accent-soft` fill, `--radius` corners, no border or shadow; a 9px `--accent`
   signal dot with a soft 4px ring; heading at weight 750 in `--ink`, body in `--ink-2` with the e-mail in `--ink`.
   Forced colours: 1px `CanvasText` border, `Highlight` dot.
+- **Welcome view** (#631): the Sign in sheet's default while an Access identity waits for an account. Title
+  "Welcome to Strim", the connect card ("You are signed in with Cloudflare", the e-mail in `--ink` at 650), the
+  primary "Continue as <e-mail>" at natural width (full width below 600px; a long e-mail ends in an ellipsis), and
+  the quiet text button "I already have a Strim account" to the connect view (title "Sign in", password form,
+  "Sign in and connect", quiet text button "Create a new account instead" back). No password form, provider
+  buttons or "Create account" in the welcome view.
+- **Quiet text button** (`.text-btn`): a button that reads as a link. 14px at 650 in `--accent-ink` (4.5:1 on
+  `--surface` in both themes), underlined, no fill or edge; 44px touch target from `::after` on phones. Forced
+  colours: `LinkText`.
 - **Avatar** (`.av`, #581): one helper, `avatar()`, draws it everywhere. A circle (28px in the account button, 36,
   52 and 68px in the popover via `.av-36`, `.av-52`, `.av-68`) with either the uppercase initial (Bricolage 800 at
   0.43 × the diameter) or a symbol at 54% of it. Six tones: violet (`--series-soft`/`--series-ink`), tangerine
