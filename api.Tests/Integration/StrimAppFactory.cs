@@ -202,6 +202,23 @@ public static class TestPlaylists
     #EXTINF:-1 group-title="Kids",KiKA
     http://line.example/live/u/p/3.ts
     """;
+
+  // Fictional titles for the Library browser tests (#656); "Archive Films" is the group the seeded session switches off.
+  public const string Library = """
+    #EXTM3U url-tvg="http://epg.example/guide.xml"
+    #EXTINF:-1 tvg-name="Strim One" tvg-logo="http://logo.example/one.png" group-title="Channels",Strim One
+    http://line.example/live/u/p/1.ts
+    #EXTINF:-1 group-title="Films",Copper Lantern (2011)
+    http://line.example/movie/u/p/2.mkv
+    #EXTINF:-1 group-title="Films",The Quiet Orchard (2019)
+    http://line.example/movie/u/p/3.mkv
+    #EXTINF:-1 group-title="Series",Salt Marsh Station S01E01
+    http://line.example/series/u/p/4.mkv
+    #EXTINF:-1 group-title="Series",Salt Marsh Station S01E02
+    http://line.example/series/u/p/5.mkv
+    #EXTINF:-1 group-title="Archive Films",Paper Comet (1987)
+    http://line.example/movie/u/p/6.mkv
+    """;
 }
 
 /// <summary>Cookie-aware client that sends the antiforgery header on state-changing requests.</summary>
