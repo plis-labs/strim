@@ -12,7 +12,8 @@ public sealed class BrowserFactAttribute : FactAttribute
   public const string RequiredVariable = "STRIM_BROWSER_TESTS";
   public const string InstallCommand = "pwsh api.Tests/bin/Debug/net10.0/playwright.ps1 install chromium";
 
-  // Asking the Playwright driver for its Chromium path starts a process, so the answer is kept for the whole run.
+  // The browser tests launch this executable. Asking the Playwright driver for its path starts a process, so the
+  // answer is kept for the whole run.
   private static readonly Lazy<bool> ChromiumInstalled = new(() =>
   {
     using var playwright = Playwright.CreateAsync().GetAwaiter().GetResult();

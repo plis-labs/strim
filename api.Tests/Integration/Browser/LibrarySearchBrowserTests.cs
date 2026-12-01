@@ -66,7 +66,8 @@ public sealed class LibrarySearchBrowserTests
     using var host = new LiveStrimHost();
     var session = await LiveLibrarySession.CreateAsync(host);
     using var playwright = await Playwright.CreateAsync();
-    await using var browser = await playwright.Chromium.LaunchAsync();
+    // The executable [BrowserFact] checks; the default headless launch would use the separate headless shell instead.
+    await using var browser = await playwright.Chromium.LaunchAsync(new() { ExecutablePath = playwright.Chromium.ExecutablePath });
     await using var context = await browser.NewContextAsync();
     // On a loopback port other than 5000 main.js expects the split local setup and asks :5000; this host serves both.
     await context.AddInitScriptAsync("window.STRIM_API_BASE = '/api';");
