@@ -18,7 +18,12 @@ How the checks run: the gate runs `dotnet build strim.sln -warnaserror` (the bui
 then `dotnet test strim.sln`. Run both yourself. While iterating, filter to the test you are working on
 (`dotnet test strim.sln --filter "FullyQualifiedName~Name"`); before you finish, run the build and the whole
 solution. Run no other `dotnet` command (no `dotnet add`, `dotnet new`, `dotnet run`, or `dotnet restore` as a
-separate step); package changes stay the owner's. The factory runs the gate again after you finish.
+separate step). The factory runs the gate again after you finish.
+
+New packages: when the story needs one, add it as a `PackageReference` in the `.csproj` by hand; `dotnet build` and
+`dotnet test` restore it. Pin an exact version at least two weeks old, check that its licence allows Strim's use,
+and say in `PR-NOTES:` which package and version you added and why. A pull request that changes a `.csproj`, `.sln`
+or other dependency file merges only after the owner's review on GitHub.
 
 Strim's rules (from `AGENTS.md`; read it and `DESIGN.md` for the details):
 - No EF migrations. Schema changes are additive columns in `api/Configuration/Database.cs`, for both SQLite and
@@ -36,10 +41,12 @@ Strim's rules (from `AGENTS.md`; read it and `DESIGN.md` for the details):
 
 Limits (the factory enforces them after you finish):
 - Stay inside the worktree. Do not push, open pull requests or call `gh`, `ssh`, `curl` or `docker`.
-- Protected and forbidden paths, dependency files and the added-lines limit named in the context stop the run.
+- Protected and forbidden paths and the added-lines limit named in the context stop the run. Dependency files stop it
+  only for a story of untrusted origin (the context says so); otherwise they send the pull request to the owner's
+  review.
 - Do not add credentials, tokens or real personal data, not even in tests.
 
-If the story cannot be done as written (a decision is missing, it needs a protected path or a new dependency, or it
+If the story cannot be done as written (a decision is missing, it needs a protected path, or it
 contradicts the goal), stop and answer with one line: `NEEDS-HUMAN: <the reason and the decision needed>`.
 
 If the project exempts the files you changed from the test-file rule (the gate says so, `policy.tests_exempt`; for
