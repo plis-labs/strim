@@ -197,6 +197,16 @@ public class GuidesTests
   }
 
   [Fact]
+  public void AdultGroupsGuide_NamesTheSwitch_AndSaysRecognitionMayMissAGroup()
+  {
+    const string guide = "hide-adult-groups-in-iptv-playlist.html";
+    Assert.Contains(guide, LinkedGuides());
+    var html = Markup(guide);
+    Assert.Contains("Hide adult groups", html);
+    Assert.Contains("Strim recognises adult groups by their names only, so it may miss a group.", html);
+  }
+
+  [Fact]
   public void Hub_MarksItsOwnFooterLinkAsTheCurrentPage()
   {
     Assert.Contains("<a href=\"guides.html\" aria-current=\"page\">Guides</a>", Footer("guides.html"));
