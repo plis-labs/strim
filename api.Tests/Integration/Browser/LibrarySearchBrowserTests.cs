@@ -10,8 +10,6 @@ namespace Api.Tests.Integration.Browser;
 [Trait("Category", "Browser")]
 public sealed class LibrarySearchBrowserTests
 {
-  private static readonly string ScreenshotFolder = Path.Combine(StrimAppFactory.RepositoryRoot(), "api.Tests", "bin", "screenshots");
-
   [BrowserFact]
   public Task SearchShowsMatchingTitle() => RunAsync(async page =>
   {
@@ -60,28 +58,6 @@ public sealed class LibrarySearchBrowserTests
 
   private static ILocator Results(IPage page) => page.Locator("[role=region][aria-label=\"Search results\"]");
 
-  // Each test owns its host, session and browser; the full-page screenshot is saved at the end, also on failure.
-  private static async Task RunAsync(Func<IPage, Task> test, [CallerMemberName] string name = "")
-  {
-    using var host = new LiveStrimHost();
-    var session = await LiveLibrarySession.CreateAsync(host);
-    using var playwright = await Playwright.CreateAsync();
-    // The executable [BrowserFact] checks; the default headless launch would use the separate headless shell instead.
-    await using var browser = await playwright.Chromium.LaunchAsync(new() { ExecutablePath = playwright.Chromium.ExecutablePath });
-    await using var context = await browser.NewContextAsync();
-    // On a loopback port other than 5000 main.js expects the split local setup and asks :5000; this host serves both.
-    await context.AddInitScriptAsync("window.STRIM_API_BASE = '/api';");
-    await context.AddCookiesAsync(session.Cookies.Select(c => new Cookie { Name = c.Name, Value = c.Value, Domain = c.Domain, Path = c.Path }));
-    var page = await context.NewPageAsync();
-    try
-    {
-      await page.GotoAsync(session.SearchAddress.ToString());
-      await test(page);
-    }
-    finally
-    {
-      Directory.CreateDirectory(ScreenshotFolder);
-      await page.ScreenshotAsync(new() { Path = Path.Combine(ScreenshotFolder, $"{nameof(LibrarySearchBrowserTests)}.{name}.png"), FullPage = true });
-    }
-  }
+  private static Task RunAsync(Func<IPage, Task> test, [CallerMemberName] string name = "") =>
+    LiveBrowser.RunAsync((_, session) => session.SearchAddress, (page, _, _) => test(page), $"{nameof(LibrarySearchBrowserTests)}.{name}");
 }

@@ -20,5 +20,13 @@ public sealed class LiveStrimHost : IDisposable
   /// <summary>The address the app listens on, for example http://127.0.0.1:54321/.</summary>
   public Uri BaseAddress { get; }
 
+  /// <summary>A client of the app that sends the given cookies, for example those of a <see cref="LiveLibrarySession"/>.</summary>
+  public HttpClient CookieClient(IEnumerable<LiveCookie> cookies)
+  {
+    var container = new CookieContainer();
+    foreach (var c in cookies) container.Add(new Cookie(c.Name, c.Value, c.Path, c.Domain));
+    return new HttpClient(new HttpClientHandler { CookieContainer = container }) { BaseAddress = BaseAddress };
+  }
+
   public void Dispose() => Factory.Dispose();
 }

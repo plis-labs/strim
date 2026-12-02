@@ -40,7 +40,7 @@ public sealed class LiveLibrarySessionTests
   {
     using var host = new LiveStrimHost();
     var session = await LiveLibrarySession.CreateAsync(host);
-    var client = new ApiClient(CookieClient(host, session.Cookies));
+    var client = new ApiClient(host.CookieClient(session.Cookies));
     var key = await CacheKeyAsync(client);
 
     Assert.Equal("Copper Lantern", await TitlesAsync(client.Http, session.PlaylistId, key + "&q=lantern"));
@@ -53,8 +53,8 @@ public sealed class LiveLibrarySessionTests
   {
     using var host = new LiveStrimHost();
     var session = await LiveLibrarySession.CreateAsync(host);
-    var key = await CacheKeyAsync(new ApiClient(CookieClient(host, session.Cookies)));
-    using var anonymous = CookieClient(host, []);
+    var key = await CacheKeyAsync(new ApiClient(host.CookieClient(session.Cookies)));
+    using var anonymous = host.CookieClient([]);
 
     var response = await anonymous.GetAsync($"/api/playlists/{session.PlaylistId}/library/titles?{key}&q=lantern");
 
@@ -65,13 +65,6 @@ public sealed class LiveLibrarySessionTests
   private static bool IsDocumentationOrTestHost(string host) =>
     Regex.IsMatch(host, @"(^|\.)(example|test|invalid|localhost|example\.(com|net|org))$")
     || Regex.IsMatch(host, @"^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+$");
-
-  private static HttpClient CookieClient(LiveStrimHost host, IEnumerable<LiveCookie> cookies)
-  {
-    var container = new CookieContainer();
-    foreach (var c in cookies) container.Add(new Cookie(c.Name, c.Value, c.Path, c.Domain));
-    return new HttpClient(new HttpClientHandler { CookieContainer = container }) { BaseAddress = host.BaseAddress };
-  }
 
   // The owner's Library takes its key from analysing the playlist's source, as main.js does.
   private static async Task<string> CacheKeyAsync(ApiClient client)
