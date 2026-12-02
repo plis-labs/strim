@@ -7,23 +7,8 @@
 # also on the case fold: these and the dependency paths are written as given, in lower case, with capitalised names
 # and in upper case (plus OAuth, oAuth, AppSettings, appSettings, DockerFile). Not covered: other mixed-case spellings
 # (`dOckerfile`) and Unicode equivalents (full-width letters, ligatures); the factory's own check still catches them.
+# The last matching line decides: the lines without an owner after the floor free the example environment files.
 # CODEOWNERS has no `[ ]` classes: `[Nn]` is written as each of its spellings.
-
-# Rule paths (rule_paths.json, policy.protected)
-/.factory/**                 @unejamardiani
-/AGENTS.md                   @unejamardiani
-/docs/factory/**             @unejamardiani
-/CLAUDE.md                   @unejamardiani
-/.claude/**                  @unejamardiani
-/.codex/**                   @unejamardiani
-/.github/**                  @unejamardiani
-/.gitignore                  @unejamardiani
-
-# Git attributes and submodules (PROTECTED_ALWAYS)
-**/.gitattributes            @unejamardiani
-**/.GITATTRIBUTES            @unejamardiani
-**/.gitmodules               @unejamardiani
-**/.GITMODULES               @unejamardiani
 
 # Owner paths: the floor (path_rules.FLOOR without the registry's floor_exempt)
 **/*.tf                      @unejamardiani
@@ -99,6 +84,30 @@
 **/AppSettings*/**/*.json    @unejamardiani
 **/appSettings*.json         @unejamardiani
 **/appSettings*/**/*.json    @unejamardiani
+
+# No owner: example environment files (path_rules.ENV_EXAMPLES; the later lines still own what they name)
+**/.env.example
+**/.ENV.EXAMPLE
+**/.env.sample
+**/.ENV.SAMPLE
+**/.env.template
+**/.ENV.TEMPLATE
+
+# Rule paths (rule_paths.json, policy.protected)
+/.factory/**                 @unejamardiani
+/AGENTS.md                   @unejamardiani
+/docs/factory/**             @unejamardiani
+/CLAUDE.md                   @unejamardiani
+/.claude/**                  @unejamardiani
+/.codex/**                   @unejamardiani
+/.github/**                  @unejamardiani
+/.gitignore                  @unejamardiani
+
+# Git attributes and submodules (PROTECTED_ALWAYS)
+**/.gitattributes            @unejamardiani
+**/.GITATTRIBUTES            @unejamardiani
+**/.gitmodules               @unejamardiani
+**/.GITMODULES               @unejamardiani
 
 # Owner paths: the registry's owner_paths
 /deploy/sanitise/**          @unejamardiani
