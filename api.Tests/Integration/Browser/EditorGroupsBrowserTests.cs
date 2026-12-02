@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -28,7 +27,8 @@ public sealed class EditorGroupsBrowserTests
     await page.ReloadAsync();
 
     await Expect(DisabledGroupSwitch(page)).ToBeCheckedAsync();
-    Assert.DoesNotContain(LiveLibrarySession.DisabledGroup, await DisabledGroupsAsync(host, session));
+    // The seed disables only this group, so no filter at all may remain (not even a split one of the group).
+    Assert.Empty(await DisabledGroupsAsync(host, session));
   });
 
   // The row's switch is labelled with the group title, its type and the channel count.
@@ -38,9 +38,7 @@ public sealed class EditorGroupsBrowserTests
   // The saved playlist as the API reports it to the same signed-in user.
   private static async Task<List<string>> DisabledGroupsAsync(LiveStrimHost host, LiveLibrarySession session)
   {
-    var cookies = new CookieContainer();
-    foreach (var c in session.Cookies) cookies.Add(new System.Net.Cookie(c.Name, c.Value, c.Path, c.Domain));
-    using var http = new HttpClient(new HttpClientHandler { CookieContainer = cookies }) { BaseAddress = host.BaseAddress };
+    using var http = host.CookieClient(session.Cookies);
     var playlist = await (await http.GetAsync($"/api/playlists/{session.PlaylistId}")).EnsureSuccessStatusCode()
       .Content.ReadFromJsonAsync<JsonElement>();
     return playlist.GetProperty("disabledGroups").EnumerateArray().Select(g => g.GetString()!).ToList();
