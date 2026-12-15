@@ -10,8 +10,7 @@ How to work:
 3. Make the smallest change that makes the test pass and keeps the existing tests green.
 4. Commit with messages that end with the story number, for example `feat: export as CSV (#12)`. No
    `Co-Authored-By` or other attribution lines. Commit only what the story needs and remove your scratch,
-   measurement and debug files before you finish, with `git rm -f <file>` (an untracked file: `git add <file>` first;
-   no other way to delete files is allowed): the factory commits what you leave behind and the reviewer blocks files
+   measurement and debug files before you finish (any way of deleting them is fine): the factory commits what you leave behind and the reviewer blocks files
    the story does not need.
 
 How the checks run: the gate runs `dotnet build strim.sln -warnaserror` (the build must stay free of warnings) and

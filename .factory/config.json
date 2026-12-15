@@ -47,6 +47,20 @@
     }
   },
   "policy": {
+    "protected": [
+      ".factory/*",
+      "docs/factory/*",
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".claude/*",
+      ".codex/*",
+      ".github/*",
+      ".gitignore",
+      "LICENSE",
+      "fonts/*",
+      "tools/*"
+    ],
+    "forbidden": [],
     "dependencies": [
       "*.csproj",
       "*.sln",
@@ -70,6 +84,9 @@
       "app.html",
       "app.css",
       "theme.css"
+    ],
+    "size_exempt": [
+      "docs/*"
     ]
   },
   "review_inputs": [

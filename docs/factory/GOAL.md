@@ -1,6 +1,6 @@
 # Goal
 
-> Agents read this file before every run and may not change it (`docs/factory/*` is protected). The owner
+> Agents read this file before every run; since 15 Dec 2026 (open mode) a change to it merges like any other. The owner
 > stated this goal on 14 Nov 2026; it replaces the first draft. On 18 Nov 2026 he added target 3, the library;
 > cleaning moved from 3 to 4 and smart cleaning from 4 to 5, so issues written before that day use the old numbers.
 
@@ -36,18 +36,17 @@ Each improvement fits in one pull request and comes with its tests.
 
 ## Out of scope
 
-Never touched without the owner deciding first; a story that needs one of these stops and asks:
+A story that needs one of these stops and asks the owner (a business or legal decision):
 
-- authentication, sign-in providers and CSRF protection;
-- the security of player (share) links: their codes, lifetime, access and the anonymous share route;
-- the database schema beyond additive columns (no EF migrations, no renamed or dropped columns or tables);
-  exception, approved by the owner on 18 Nov 2026: one new table for a user's film and series marks (seen, thumbs
-  up or down), created idempotently in `Configuration/Database.cs` the way the Identity tables are;
-- hosting, Docker, Docker Compose, CI workflows and anything in `tools/`;
 - the marketing copy of the landing page, guides and comparison page;
 - licences, including the font licences in `fonts/`;
-- anything that stores, caches, relays or proxies streams, or plays them;
-- new NuGet packages or other dependencies.
+- anything that stores, caches, relays or proxies streams, or plays them.
+
+In scope with care since 15 Dec 2026 (open mode): authentication, sign-in providers and CSRF protection; the
+security of player (share) links; hosting, Docker, Docker Compose, CI workflows and `tools/`; new NuGet packages
+(pinned, licence checked). Such a change names the test that proves the protection still holds. The database schema
+stays additive: no EF migrations, no renamed or dropped columns or tables (new tables are created idempotently in
+`Configuration/Database.cs` the way the Identity tables are).
 
 ## Rules
 
@@ -75,10 +74,6 @@ The owner delegated on 14 Nov 2026: "It is nothing business critical and i would
 
 - Questions that are not critical are decided by the factory's advisor (or by the assistant) and recorded on the
   story. The owner can overrule any of them with a comment.
-- Pull requests merge automatically once the gate, the review and the checks are green, unless they touch a guarded
-  area; those wait for the owner's approval.
-- Critical questions stay with the owner: security, authentication, the data model, dependencies, deployment, legal
-  matters and licences, money, and anything beyond this goal.
-- Guarded areas: sign-in, CSRF and the security helpers, the fetching of provider links, the database schema and the
-  data models, the middleware order in `Program.cs`, the file with the public player-link route, CI, Docker,
-  dependencies and the factory's own configuration.
+- Pull requests merge automatically once the review and the checks are green (open mode since 15 Dec 2026: no
+  guarded areas).
+- Critical questions stay with the owner: legal matters and licences, money, and anything beyond this goal.
