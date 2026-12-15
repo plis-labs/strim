@@ -55,7 +55,8 @@ stays additive: no EF migrations, no renamed or dropped columns or tables (new t
   routing order in `Program.cs`.
 - No real provider URLs, credentials, share links or personal data in code, tests, fixtures or documentation.
 - No credentials in the repository; configuration comes from the environment.
-- Production changes only through the owner: a merge to `main` publishes an image, but the factory never deploys.
+- A merge to `main` publishes an image; the release adapter takes it to production after staging verified it (open
+  mode since 15 Dec 2026).
 
 ## Quality bar
 
