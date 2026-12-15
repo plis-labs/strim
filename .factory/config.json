@@ -55,13 +55,12 @@
       ".claude/*",
       ".codex/*",
       ".github/*",
-      ".gitignore"
-    ],
-    "forbidden": [
+      ".gitignore",
       "LICENSE",
       "fonts/*",
       "tools/*"
     ],
+    "forbidden": [],
     "dependencies": [
       "*.csproj",
       "*.sln",

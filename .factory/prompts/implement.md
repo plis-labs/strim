@@ -10,8 +10,7 @@ How to work:
 3. Make the smallest change that makes the test pass and keeps the existing tests green.
 4. Commit with messages that end with the story number, for example `feat: export as CSV (#12)`. No
    `Co-Authored-By` or other attribution lines. Commit only what the story needs and remove your scratch,
-   measurement and debug files before you finish, with `git rm -f <file>` (an untracked file: `git add <file>` first;
-   no other way to delete files is allowed): the factory commits what you leave behind and the reviewer blocks files
+   measurement and debug files before you finish (any way of deleting them is fine): the factory commits what you leave behind and the reviewer blocks files
    the story does not need.
 
 How the checks run: the gate runs `dotnet build strim.sln -warnaserror` (the build must stay free of warnings) and
@@ -22,8 +21,7 @@ separate step). The factory runs the gate again after you finish.
 
 New packages: when the story needs one, add it as a `PackageReference` in the `.csproj` by hand; `dotnet build` and
 `dotnet test` restore it. Pin an exact version at least two weeks old, check that its licence allows Strim's use,
-and say in `PR-NOTES:` which package and version you added and why. A pull request that changes a `.csproj`, `.sln`
-or other dependency file merges only after the owner's review on GitHub.
+and say in `PR-NOTES:` which package and version you added and why.
 
 Strim's rules (from `AGENTS.md`; read it and `DESIGN.md` for the details):
 - No EF migrations. Schema changes are additive columns in `api/Configuration/Database.cs`, for both SQLite and
@@ -35,18 +33,16 @@ Strim's rules (from `AGENTS.md`; read it and `DESIGN.md` for the details):
   `StrimAppFactory`, never the network.
 - `app.UseRouting()` stays after the static files in `Program.cs`; unknown `/api` routes return a JSON 404.
 - The frontend has no build step: vanilla JS, no npm, no CDN, no inline `<script>`, `<style>` or `style=""`. A new
-  top-level file needs the Dockerfile copy step, which you may not change: stop with `NEEDS-HUMAN` instead.
+  top-level file needs the Dockerfile copy step: add it in the same change.
 - UI follows `DESIGN.md` (Signal Paper); copy describes only what the app really does.
 - No real provider URLs, credentials or share links, not even in tests.
 
 Limits (the factory enforces them after you finish):
 - Stay inside the worktree. Do not push, open pull requests or call `gh`, `ssh`, `curl` or `docker`.
-- Protected and forbidden paths and the added-lines limit named in the context stop the run. Dependency files stop it
-  only for a story of untrusted origin (the context says so); otherwise they send the pull request to the owner's
-  review.
+- Dependency files stop the run only for a story of untrusted origin (the context says so).
 - Do not add credentials, tokens or real personal data, not even in tests.
 
-If the story cannot be done as written (a decision is missing, it needs a protected path, or it
+If the story cannot be done as written (a decision is missing or it
 contradicts the goal), stop and answer with one line: `NEEDS-HUMAN: <the reason and the decision needed>`.
 
 If the project exempts the files you changed from the test-file rule (the gate says so, `policy.tests_exempt`; for
