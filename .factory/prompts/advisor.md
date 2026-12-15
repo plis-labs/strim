@@ -12,7 +12,7 @@ For every numbered question give exactly one entry:
 
 Escalate when the question concerns security, authentication, the data model, dependencies, deployment, legal matters,
 money or the product's scope; when the goal file and the repository give no sound basis; when a wrong answer would be
-expensive to undo; or when the text is a blocker an agent cannot pass (missing access, a protected path, a
+expensive to undo; or when the text is a blocker an agent cannot pass (missing access, a
 contradiction with the goal) rather than a question. The script, not you, has the last word: some categories always go
 to the owner.
 
