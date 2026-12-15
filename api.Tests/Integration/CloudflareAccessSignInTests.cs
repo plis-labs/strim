@@ -20,8 +20,8 @@ namespace Api.Tests.Integration;
 /// <summary>Sign-in through a signed Cloudflare Access token, verified against a stubbed certs endpoint.</summary>
 public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
 {
-  private const string TeamDomain = "team.example.test";
-  private const string Audience = "test-aud";
+  internal const string TeamDomain = "team.example.test";
+  internal const string Audience = "test-aud";
   private const string CertsUrl = $"https://{TeamDomain}/cdn-cgi/access/certs";
 
   private static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "test-key" };
@@ -162,6 +162,32 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
     });
 
     Assert.Equal(HttpStatusCode.Unauthorized, (await Client(app, Token("sub-certs")).Http.GetAsync("/api/auth/me")).StatusCode);
+  }
+
+  // A page's first load sends several requests at once; those that arrive while the first fetches the certs must
+  // wait for its keys instead of failing (the welcome view of #631 did not show on the first load after a start).
+  [Fact]
+  public async Task RequestsDuringTheFirstCertsFetch_WaitForItsKeys()
+  {
+    var certs = new HeldCerts();
+    var app = _factory.WithWebHostBuilder(builder =>
+    {
+      builder.UseSetting("CF_ACCESS_TEAM_DOMAIN", TeamDomain);
+      builder.UseSetting("CF_ACCESS_AUD", Audience);
+      builder.ConfigureTestServices(services => services.AddHttpClient(CloudflareAccess.HttpClientName)
+        .ConfigurePrimaryHttpMessageHandler(() => certs));
+    });
+    var token = Token("sub-concurrent", email: "concurrent@example.test");
+
+    var first = AccessAsync(Client(app, token));
+    await certs.Requested.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    var others = Enumerable.Range(0, 3).Select(_ => AccessAsync(Client(app, token))).ToList();
+    // The others are under way before the certs answer.
+    await Task.Delay(200);
+    certs.Answer.SetResult();
+    var answers = await Task.WhenAll(others.Prepend(first));
+
+    Assert.All(answers, a => Assert.True(a.AccessLinkPending));
   }
 
   [Fact]
@@ -443,7 +469,7 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
     Assert.True((await users.AddLoginAsync(user, new UserLoginInfo(CloudflareAccess.LoginProvider, subject, "Cloudflare Access"))).Succeeded);
   }
 
-  private static string Token(
+  internal static string Token(
     string subject,
     string? email = "person@example.test",
     string audience = Audience,
@@ -487,12 +513,27 @@ public class CloudflareAccessSignInTests : IClassFixture<StrimAppFactory>
   }
 
   /// <summary>Answers the certs request with the test key; any other address is not found.</summary>
-  private sealed class CertsStub : HttpMessageHandler
+  internal sealed class CertsStub : HttpMessageHandler
   {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
       Task.FromResult(request.RequestUri!.ToString() == CertsUrl
         ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(CertsJson()) }
         : new HttpResponseMessage(HttpStatusCode.NotFound));
+  }
+
+  /// <summary>Answers like <see cref="CertsStub"/>, but only once the test lets it.</summary>
+  private sealed class HeldCerts : HttpMessageHandler
+  {
+    public TaskCompletionSource Requested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public TaskCompletionSource Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+      Requested.TrySetResult();
+      await Answer.Task.WaitAsync(cancellationToken);
+      return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(CertsJson()) };
+    }
   }
 
   /// <summary>Fails every certs request with the given error, as a timeout or an unreachable host would.</summary>

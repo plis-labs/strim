@@ -2,7 +2,7 @@ using Microsoft.Playwright;
 
 namespace Api.Tests.Integration.Browser;
 
-/// <summary>Runs one browser test against its own live host, seeded session and headless Chromium.</summary>
+/// <summary>Runs one browser test against its own live host and headless Chromium.</summary>
 internal static class LiveBrowser
 {
   private static readonly string ScreenshotFolder = Path.Combine(StrimAppFactory.RepositoryRoot(), "api.Tests", "bin", "screenshots");
@@ -18,23 +18,48 @@ internal static class LiveBrowser
   {
     using var host = new LiveStrimHost();
     var session = await LiveLibrarySession.CreateAsync(host);
+    await RunAsync(host, start(host, session), page => test(page, host, session), screenshotName, session.Cookies);
+  }
+
+  /// <summary>
+  /// Opens <paramref name="start"/> on <paramref name="host"/> with the given cookies and request headers (sent with
+  /// every request, as Cloudflare Access adds its token) and runs <paramref name="test"/>; the screenshot as above.
+  /// </summary>
+  public static async Task RunAsync(
+    LiveStrimHost host,
+    Uri start,
+    Func<IPage, Task> test,
+    string screenshotName,
+    IEnumerable<LiveCookie>? cookies = null,
+    IDictionary<string, string>? headers = null)
+  {
     using var playwright = await Playwright.CreateAsync();
     // The executable [BrowserFact] checks; the default headless launch would use the separate headless shell instead.
     await using var browser = await playwright.Chromium.LaunchAsync(new() { ExecutablePath = playwright.Chromium.ExecutablePath });
-    await using var context = await browser.NewContextAsync();
+    await using var context = await browser.NewContextAsync(new() { ExtraHTTPHeaders = headers });
     // On a loopback port other than 5000 main.js expects the split local setup and asks :5000; this host serves both.
     await context.AddInitScriptAsync("window.STRIM_API_BASE = '/api';");
-    await context.AddCookiesAsync(session.Cookies.Select(c => new Cookie { Name = c.Name, Value = c.Value, Domain = c.Domain, Path = c.Path }));
+    if (cookies is not null)
+    {
+      await context.AddCookiesAsync(cookies.Select(c => new Cookie { Name = c.Name, Value = c.Value, Domain = c.Domain, Path = c.Path }));
+    }
     var page = await context.NewPageAsync();
     try
     {
-      await page.GotoAsync(start(host, session).ToString());
-      await test(page, host, session);
+      await page.GotoAsync(start.ToString());
+      await test(page);
     }
     finally
     {
-      Directory.CreateDirectory(ScreenshotFolder);
-      await page.ScreenshotAsync(new() { Path = Path.Combine(ScreenshotFolder, $"{screenshotName}.png"), FullPage = true });
+      await ScreenshotAsync(page, screenshotName);
     }
+  }
+
+  /// <summary>Saves a full-page screenshot <paramref name="name"/>.png, for a state in the middle of a test.</summary>
+  public static async Task ScreenshotAsync(IPage page, string name)
+  {
+    Directory.CreateDirectory(ScreenshotFolder);
+    // Finished animations, so a sheet that has just opened is shown as the user sees it a moment later.
+    await page.ScreenshotAsync(new() { Path = Path.Combine(ScreenshotFolder, $"{name}.png"), FullPage = true, Animations = ScreenshotAnimations.Disabled });
   }
 }

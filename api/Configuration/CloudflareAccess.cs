@@ -65,11 +65,13 @@ public sealed class CloudflareAccess(IConfiguration configuration, IHttpClientFa
 
   private async Task<IList<SecurityKey>> KeysAsync(string? keyId)
   {
-    if (!NeedsRefresh(keyId)) return _keys;
+    if (HasKey(keyId)) return _keys;
+    // A request that arrives while another fetches the certs waits here for those keys; deciding before the lock
+    // would see the fresh fetch time and go on with no keys at all.
     await _refresh.WaitAsync();
     try
     {
-      if (NeedsRefresh(keyId))
+      if (!HasKey(keyId) && DateTimeOffset.UtcNow - _fetchedAt >= MinRefreshInterval)
       {
         _fetchedAt = DateTimeOffset.UtcNow;
         var json = await clients.CreateClient(HttpClientName).GetStringAsync($"https://{_teamDomain}/cdn-cgi/access/certs");
@@ -83,8 +85,7 @@ public sealed class CloudflareAccess(IConfiguration configuration, IHttpClientFa
     return _keys;
   }
 
-  private bool NeedsRefresh(string? keyId) =>
-    !_keys.Any(k => k.KeyId == keyId) && DateTimeOffset.UtcNow - _fetchedAt >= MinRefreshInterval;
+  private bool HasKey(string? keyId) => _keys.Any(k => k.KeyId == keyId);
 
   private static string? Setting(IConfiguration configuration, string key, string variable)
   {
