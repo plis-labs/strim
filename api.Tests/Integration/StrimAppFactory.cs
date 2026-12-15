@@ -59,6 +59,9 @@ public sealed class StrimAppFactory : WebApplicationFactory<Program>
   /// <summary>The immediate peer address of every request; null keeps the test server's (none).</summary>
   public IPAddress? PeerAddress { get; init; }
 
+  /// <summary>Extra host configuration (settings, test services), applied after the defaults above.</summary>
+  public Action<IWebHostBuilder>? Configure { get; init; }
+
   /// <summary>The repository root (where strim.sln, 404.html and 50x.html live), found from the test binaries.</summary>
   public static string RepositoryRoot()
   {
@@ -83,6 +86,7 @@ public sealed class StrimAppFactory : WebApplicationFactory<Program>
       services.AddHttpClient("fetcher").ConfigurePrimaryHttpMessageHandler(
         () => new StubUpstream(UpstreamPlaylists, UpstreamResponses, UpstreamRequests, UpstreamValidators, () => Fault));
     });
+    Configure?.Invoke(builder);
   }
 
   /// <summary>Sets the peer address ahead of the app's own pipeline, as a socket connection would.</summary>

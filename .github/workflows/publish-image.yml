@@ -38,8 +38,60 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Build
+        run: dotnet build strim.sln
+
+      # The browser tests (api.Tests/Integration/Browser) drive Chromium through Playwright. The download is cached per
+      # Playwright version; the runner image already has the libraries Chromium needs, so only a cache miss installs them.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(grep -oP 'Include="Microsoft.Playwright" Version="\K[^"]+' api.Tests/api.Tests.csproj)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium
+        id: chromium-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium
+        if: steps.chromium-cache.outputs.cache-hit != 'true'
+        run: pwsh api.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps --no-shell chromium
+
       - name: Test
-        run: dotnet test strim.sln
+        env:
+          # A missing Chromium fails the browser tests instead of skipping them.
+          STRIM_BROWSER_TESTS: required
+        run: dotnet test strim.sln --no-build --logger "trx;LogFileName=results.trx"
+
+      - name: Check that browser tests ran
+        run: |
+          trx=api.Tests/TestResults/results.trx
+          passed=$(grep -oE '<UnitTestResult [^>]*testName="Api\.Tests\.Integration\.Browser\.[A-Za-z]+BrowserTests\.[^"]*"[^>]*outcome="Passed"' "$trx" | wc -l)
+          echo "Browser tests passed: $passed"
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::No browser test ran. The Playwright tests must run in CI."
+            exit 1
+          fi
+
+      # Screenshots only inform the review of a pull request that changes the interface; they are no baseline.
+      - name: Interface changed
+        id: ui
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          if git diff --name-only FETCH_HEAD HEAD | grep -qE '^[^/]+\.(html|css|js)$|^api\.Tests/Integration/Browser/'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload screenshots
+        if: always() && steps.ui.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: api.Tests/bin/screenshots/
+          if-no-files-found: warn
+          retention-days: 14
 
   # Builds the image on pull requests without pushing it, so a Dockerfile or base-image change is
   # proven before it merges. Uses no secrets.

@@ -6,7 +6,7 @@
 
 ## Product
 
-Strim is an open-source (MIT) editor for IPTV (M3U/M3U8) playlists. A person pastes a provider's link, switches off
+Strim is an open-source (Apache License 2.0) editor for IPTV (M3U/M3U8) playlists. A person pastes a provider's link, switches off
 the groups they never watch and gets either a cleaned `.m3u` download or a player link that applies their choices
 each time the player refreshes. It is used on a phone or on the sofa, so it must stay quick and simple. Strim never
 hosts, stores or proxies streams; it only edits the playlist.

@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
 
 namespace Api.Tests.Integration;
 
@@ -8,14 +9,16 @@ namespace Api.Tests.Integration;
 /// </summary>
 public sealed class LiveStrimHost : IDisposable
 {
-  public LiveStrimHost()
+  /// <param name="configure">Extra host configuration, for example the Cloudflare Access settings and a certs stub.</param>
+  public LiveStrimHost(Action<IWebHostBuilder>? configure = null)
   {
+    Factory = new() { WebRoot = StrimAppFactory.RepositoryRoot(), Configure = configure };
     Factory.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
     Factory.StartServer();
     BaseAddress = Factory.ClientOptions.BaseAddress;
   }
 
-  public StrimAppFactory Factory { get; } = new() { WebRoot = StrimAppFactory.RepositoryRoot() };
+  public StrimAppFactory Factory { get; }
 
   /// <summary>The address the app listens on, for example http://127.0.0.1:54321/.</summary>
   public Uri BaseAddress { get; }
