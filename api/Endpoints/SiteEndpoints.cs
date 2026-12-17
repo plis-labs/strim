@@ -52,6 +52,12 @@ public static class SiteEndpoints
       if (page.Text is null) return Results.File(path, "text/html; charset=utf-8");
 
       var html = await File.ReadAllTextAsync(path, context.RequestAborted);
+      // Neutral errors reuse the unlabelled 404 template. Name only the rendered copy.
+      if (page.File == ErrorPages.NotFoundFile)
+      {
+        html = html.Replace("<main class=\"site-main\">", "<main class=\"site-main\" aria-labelledby=\"error-title\">", StringComparison.Ordinal)
+          .Replace("<h1>", "<h1 id=\"error-title\">", StringComparison.Ordinal);
+      }
       return Results.Content(WithText(html, page.Text), "text/html; charset=utf-8", statusCode: statusCode);
     });
 
@@ -77,7 +83,8 @@ public static class SiteEndpoints
     html = Replace(html, @"<title>.*?</title>", $"<title>{WebUtility.HtmlEncode(text.Title)} | Strim</title>");
     html = Replace(html, @"<p class=""eyebrow"">Error .*?</p>", $"<p class=\"eyebrow\">Error {code}</p>");
     html = Replace(html, @"<span class=""tv-channel"">CH .*?</span>", $"<span class=\"tv-channel\">CH {code}</span>");
-    html = Replace(html, @"<h1>.*?</h1>", $"<h1>{WebUtility.HtmlEncode(text.Heading)}</h1>");
+    // Replace only the heading content so aria-labelledby keeps pointing to the same element.
+    html = Replace(html, @"(?<=<h1\b[^>]*>).*?(?=</h1>)", WebUtility.HtmlEncode(text.Heading));
     return Replace(html, @"<p class=""lead"">.*?</p>", $"<p class=\"lead\">{WebUtility.HtmlEncode(text.Lead)}</p>");
   }
 

@@ -24,6 +24,7 @@ public sealed class ErrorRouteTests : IDisposable
     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     AssertHtml(response);
     Assert.Contains(NotFoundHeading, body);
+    Assert.Equal(File.ReadAllText(Path.Combine(StrimAppFactory.RepositoryRoot(), "404.html")), body);
   }
 
   [Fact]
@@ -37,6 +38,7 @@ public sealed class ErrorRouteTests : IDisposable
     Assert.DoesNotContain(NotFoundHeading, body);
     Assert.DoesNotContain(UnavailableHeading, body);
     Assert.DoesNotContain("restarting", body);
+    Assert.Contains("<span class=\"tv-card-note\">Back soon</span>", body);
     // Header and footer of the page stay.
     Assert.Contains("class=\"site-top\"", body);
     Assert.Contains("class=\"site-footer\"", body);
@@ -54,6 +56,7 @@ public sealed class ErrorRouteTests : IDisposable
     Assert.DoesNotContain(UnavailableHeading, body);
     Assert.DoesNotContain("restarting", body);
     Assert.DoesNotContain("404", body);
+    Assert.Contains("<span class=\"tv-channel\">CH 403</span>", body);
   }
 
   [Fact]
@@ -84,6 +87,7 @@ public sealed class ErrorRouteTests : IDisposable
 
     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     Assert.Contains(NotFoundHeading, body);
+    Assert.Equal(File.ReadAllText(Path.Combine(StrimAppFactory.RepositoryRoot(), "404.html")), body);
   }
 
   private static void AssertRenderedText(string body, int status)
