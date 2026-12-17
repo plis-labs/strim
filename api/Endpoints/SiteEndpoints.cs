@@ -77,7 +77,8 @@ public static class SiteEndpoints
     html = Replace(html, @"<title>.*?</title>", $"<title>{WebUtility.HtmlEncode(text.Title)} | Strim</title>");
     html = Replace(html, @"<p class=""eyebrow"">Error .*?</p>", $"<p class=\"eyebrow\">Error {code}</p>");
     html = Replace(html, @"<span class=""tv-channel"">CH .*?</span>", $"<span class=\"tv-channel\">CH {code}</span>");
-    html = Replace(html, @"<h1>.*?</h1>", $"<h1>{WebUtility.HtmlEncode(text.Heading)}</h1>");
+    // Replace only the heading content so aria-labelledby keeps pointing to the same element.
+    html = Replace(html, @"(?<=<h1\b[^>]*>).*?(?=</h1>)", WebUtility.HtmlEncode(text.Heading));
     return Replace(html, @"<p class=""lead"">.*?</p>", $"<p class=\"lead\">{WebUtility.HtmlEncode(text.Lead)}</p>");
   }
 
