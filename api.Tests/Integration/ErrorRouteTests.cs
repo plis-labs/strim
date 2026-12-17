@@ -34,7 +34,9 @@ public sealed class ErrorRouteTests : IDisposable
 
     Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
     AssertHtml(response);
+    Assert.Equal("50x.html", ErrorPages.For(429).File);
     AssertRenderedText(body, 429);
+    ErrorLandmarkTests.AssertHeadingLabel(body, ErrorPages.For(429).Text!.Heading);
     Assert.DoesNotContain(NotFoundHeading, body);
     Assert.DoesNotContain(UnavailableHeading, body);
     Assert.DoesNotContain("restarting", body);
@@ -51,7 +53,11 @@ public sealed class ErrorRouteTests : IDisposable
 
     Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     AssertHtml(response);
+    // ErrorPages.For selects 404.html for neutral errors. Only the status-specific copy changes.
+    Assert.Equal("404.html", ErrorPages.For(403).File);
     AssertRenderedText(body, 403);
+    Assert.Contains("<main class=\"site-main\">", body);
+    Assert.Contains($"<h1>{ErrorPages.For(403).Text!.Heading}</h1>", body);
     Assert.DoesNotContain(NotFoundHeading, body);
     Assert.DoesNotContain(UnavailableHeading, body);
     Assert.DoesNotContain("restarting", body);
@@ -93,17 +99,22 @@ public sealed class ErrorRouteTests : IDisposable
   private static void AssertRenderedText(string body, int status)
   {
     var text = ErrorPages.For(status).Text!;
-    ErrorLandmarkTests.AssertHeadingLabel(body, text.Heading);
     var document = XElement.Parse(body[body.IndexOf("<html", StringComparison.Ordinal)..]);
     var title = Assert.Single(document.Descendants("title"));
     const string suffix = " | Strim";
     var expectedTitle = text.Title.EndsWith(suffix, StringComparison.Ordinal) ? text.Title : text.Title + suffix;
     Assert.Equal(expectedTitle, title.Value);
 
-    var copy = Assert.Single(document.Descendants("div"), e => (string?)e.Attribute("class") == "error-copy");
+    var main = Assert.Single(document.Descendants("main"));
+    Assert.Equal("site-main", (string?)main.Attribute("class"));
+    var copy = Assert.Single(main.Descendants("div"), e => (string?)e.Attribute("class") == "error-copy");
+    var heading = Assert.Single(document.Descendants("h1"));
+    Assert.Same(copy, heading.Parent);
+    Assert.Equal(text.Heading, heading.Value);
     var eyebrow = Assert.Single(copy.Elements("p"), e => (string?)e.Attribute("class") == "eyebrow");
     var lead = Assert.Single(copy.Elements("p"), e => (string?)e.Attribute("class") == "lead");
     Assert.Equal($"Error {status}", eyebrow.Value);
+    Assert.Equal($"Error {text.Code}", eyebrow.Value);
     Assert.Equal(text.Lead, lead.Value);
   }
 

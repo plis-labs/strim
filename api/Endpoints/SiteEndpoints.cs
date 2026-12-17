@@ -52,12 +52,6 @@ public static class SiteEndpoints
       if (page.Text is null) return Results.File(path, "text/html; charset=utf-8");
 
       var html = await File.ReadAllTextAsync(path, context.RequestAborted);
-      // Neutral errors reuse the unlabelled 404 template. Name only the rendered copy.
-      if (page.File == ErrorPages.NotFoundFile)
-      {
-        html = html.Replace("<main class=\"site-main\">", "<main class=\"site-main\" aria-labelledby=\"error-title\">", StringComparison.Ordinal)
-          .Replace("<h1>", "<h1 id=\"error-title\">", StringComparison.Ordinal);
-      }
       return Results.Content(WithText(html, page.Text), "text/html; charset=utf-8", statusCode: statusCode);
     });
 

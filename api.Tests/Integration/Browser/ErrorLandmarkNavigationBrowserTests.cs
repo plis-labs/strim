@@ -85,14 +85,27 @@ public sealed class ErrorLandmarkNavigationBrowserTests
       var main = page.GetByRole(AriaRole.Main);
       var heading = main.GetByRole(AriaRole.Heading, new() { Level = 1 });
       await Expect(main).ToHaveCountAsync(1);
-      await Expect(main).ToHaveAccessibleNameAsync(text.Heading);
       await Expect(heading).ToHaveCountAsync(1);
       await Expect(heading).ToBeVisibleAsync();
       await Expect(heading).ToHaveTextAsync(text.Heading);
+      await Expect(heading).ToHaveAccessibleNameAsync(text.Heading);
       await Expect(page).ToHaveTitleAsync($"{text.Title} | Strim");
       await Expect(main.Locator(".eyebrow")).ToHaveTextAsync($"Error {text.Code}");
       await Expect(main.Locator(".lead")).ToHaveTextAsync(text.Lead);
       Assert.Null(await main.GetAttributeAsync("aria-label"));
+
+      // The neutral 403 response inherits the unnamed landmark from 404.html.
+      // The 429 response uses 50x.html and must retain its heading association.
+      if (status == 403)
+      {
+        await Expect(main).ToHaveAccessibleNameAsync(string.Empty);
+        Assert.Null(await main.GetAttributeAsync("aria-labelledby"));
+        Assert.Null(await heading.GetAttributeAsync("id"));
+        await Expect(page.Locator("main.site-main .error-copy h1")).ToHaveTextAsync(text.Heading);
+        return;
+      }
+
+      await Expect(main).ToHaveAccessibleNameAsync(text.Heading);
       Assert.True(await heading.EvaluateAsync<bool>("""
         heading => {
           const main = heading.closest('main.site-main');
