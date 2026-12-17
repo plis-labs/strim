@@ -1,4 +1,5 @@
 using System.Net;
+using System.Xml.Linq;
 using Api.Services;
 using Xunit;
 
@@ -29,14 +30,10 @@ public sealed class ErrorRouteTests : IDisposable
   public async Task Error429_ServesTooManyRequestsPage()
   {
     var (response, body) = await GetAsync("/error/429");
-    var text = ErrorPages.For(429).Text!;
 
     Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
     AssertHtml(response);
-    ErrorLandmarkTests.AssertHeadingLabel(body, text.Heading);
-    Assert.Contains("<p class=\"eyebrow\">Error 429</p>", body);
-    Assert.Contains($"<title>{text.Title} | Strim</title>", body);
-    Assert.Contains($"<p class=\"lead\">{text.Lead}</p>", body);
+    AssertRenderedText(body, 429);
     Assert.DoesNotContain(NotFoundHeading, body);
     Assert.DoesNotContain(UnavailableHeading, body);
     Assert.DoesNotContain("restarting", body);
@@ -49,14 +46,10 @@ public sealed class ErrorRouteTests : IDisposable
   public async Task Error403_ServesNeutralPage()
   {
     var (response, body) = await GetAsync("/error/403");
-    var text = ErrorPages.For(403).Text!;
 
     Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     AssertHtml(response);
-    ErrorLandmarkTests.AssertHeadingLabel(body, text.Heading);
-    Assert.Contains("<p class=\"eyebrow\">Error 403</p>", body);
-    Assert.Contains($"<title>{text.Title} | Strim</title>", body);
-    Assert.Contains($"<p class=\"lead\">{text.Lead}</p>", body);
+    AssertRenderedText(body, 403);
     Assert.DoesNotContain(NotFoundHeading, body);
     Assert.DoesNotContain(UnavailableHeading, body);
     Assert.DoesNotContain("restarting", body);
@@ -91,6 +84,23 @@ public sealed class ErrorRouteTests : IDisposable
 
     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     Assert.Contains(NotFoundHeading, body);
+  }
+
+  private static void AssertRenderedText(string body, int status)
+  {
+    var text = ErrorPages.For(status).Text!;
+    ErrorLandmarkTests.AssertHeadingLabel(body, text.Heading);
+    var document = XElement.Parse(body[body.IndexOf("<html", StringComparison.Ordinal)..]);
+    var title = Assert.Single(document.Descendants("title"));
+    const string suffix = " | Strim";
+    var expectedTitle = text.Title.EndsWith(suffix, StringComparison.Ordinal) ? text.Title : text.Title + suffix;
+    Assert.Equal(expectedTitle, title.Value);
+
+    var copy = Assert.Single(document.Descendants("div"), e => (string?)e.Attribute("class") == "error-copy");
+    var eyebrow = Assert.Single(copy.Elements("p"), e => (string?)e.Attribute("class") == "eyebrow");
+    var lead = Assert.Single(copy.Elements("p"), e => (string?)e.Attribute("class") == "lead");
+    Assert.Equal($"Error {status}", eyebrow.Value);
+    Assert.Equal(text.Lead, lead.Value);
   }
 
   private async Task<(HttpResponseMessage Response, string Body)> GetAsync(string path)

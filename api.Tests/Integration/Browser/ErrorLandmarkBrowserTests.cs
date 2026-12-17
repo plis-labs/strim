@@ -54,15 +54,20 @@ public sealed class ErrorLandmarkBrowserTests
       Assert.Equal(status, initial.Status);
       await Expect(main).ToHaveAccessibleNameAsync(expected);
       var retry = main.GetByRole(AriaRole.Link, new() { Name = "Try again", Exact = true });
-      await Expect(retry).ToHaveAttributeAsync("href", "");
+      Assert.Equal(string.Empty, await retry.GetAttributeAsync("href"));
       await Expect(main.GetByRole(AriaRole.Link, new() { Name = "Open Strim", Exact = true })).ToHaveAttributeAsync("href", "/app");
       await Expect(main.GetByRole(AriaRole.Link, new() { Name = "Home", Exact = true })).ToHaveAttributeAsync("href", "/");
+
       var response = await page.RunAndWaitForResponseAsync(
         () => retry.ClickAsync(), r => r.Request.IsNavigationRequest && r.Url == address);
       Assert.Equal(status, response.Status);
+      await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
       await Expect(page).ToHaveURLAsync(address);
       await Expect(main).ToHaveCountAsync(1);
       await Expect(main).ToHaveAccessibleNameAsync(expected);
+      await Expect(heading).ToHaveTextAsync(expected);
+      Assert.Equal(reference, await main.GetAttributeAsync("aria-labelledby"));
+      Assert.Equal(reference, await heading.GetAttributeAsync("id"));
     }, $"{nameof(ErrorLandmarkBrowserTests)}.Error{status}");
   }
 }
