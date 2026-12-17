@@ -33,9 +33,10 @@ public sealed class ErrorRouteTests : IDisposable
 
     Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
     AssertHtml(response);
-    Assert.Contains($"<h1>{text.Heading}</h1>", body);
+    ErrorLandmarkTests.AssertHeadingLabel(body, text.Heading);
     Assert.Contains("<p class=\"eyebrow\">Error 429</p>", body);
     Assert.Contains($"<title>{text.Title} | Strim</title>", body);
+    Assert.Contains($"<p class=\"lead\">{text.Lead}</p>", body);
     Assert.DoesNotContain(NotFoundHeading, body);
     Assert.DoesNotContain(UnavailableHeading, body);
     Assert.DoesNotContain("restarting", body);
@@ -52,9 +53,13 @@ public sealed class ErrorRouteTests : IDisposable
 
     Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     AssertHtml(response);
-    Assert.Contains($"<h1>{text.Heading}</h1>", body);
+    ErrorLandmarkTests.AssertHeadingLabel(body, text.Heading);
     Assert.Contains("<p class=\"eyebrow\">Error 403</p>", body);
+    Assert.Contains($"<title>{text.Title} | Strim</title>", body);
+    Assert.Contains($"<p class=\"lead\">{text.Lead}</p>", body);
     Assert.DoesNotContain(NotFoundHeading, body);
+    Assert.DoesNotContain(UnavailableHeading, body);
+    Assert.DoesNotContain("restarting", body);
     Assert.DoesNotContain("404", body);
   }
 
@@ -64,7 +69,9 @@ public sealed class ErrorRouteTests : IDisposable
     var (response, body) = await GetAsync("/error/503");
 
     Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    AssertHtml(response);
     Assert.Contains(UnavailableHeading, body);
+    ErrorLandmarkTests.AssertHeadingLabel(body, UnavailableHeading);
   }
 
   [Fact]

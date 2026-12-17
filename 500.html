@@ -27,7 +27,7 @@
       <a class="btn btn-primary btn-sm site-cta" href="/app">Open app</a>
     </header>
 
-    <main class="site-main">
+    <main class="site-main" aria-labelledby="error-title">
       <section class="error-page">
         <div class="tv" aria-hidden="true">
           <span class="tv-antenna"><i></i><i></i></span>
@@ -41,7 +41,7 @@
         </div>
         <div class="error-copy">
           <p class="eyebrow">Error 500</p>
-          <h1>Technical difficulties. Please stand by.</h1>
+          <h1 id="error-title">Technical difficulties. Please stand by.</h1>
           <p class="lead">Strim hit an error it didn’t expect. Try again in a moment; if it keeps happening, <a href="https://github.com/plis-labs/strim/issues" rel="noopener">open an issue on GitHub</a>.</p>
           <div class="cta-row">
             <a class="btn btn-primary" href="">Try again</a>
