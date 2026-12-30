@@ -62,17 +62,19 @@ http://streams.example/heat
   private static Task<JsonElement> Json(HttpResponseMessage response) =>
     response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
 
-  private static McpServer Server(IServiceProvider services, string userId) => new(
-    services.GetRequiredService<AppDbContext>(), services.GetRequiredService<PlaylistPipeline>(),
-    services.GetRequiredService<PlaylistJobGate>(), NullLogger<McpServer>.Instance, userId);
+  private static McpServer Server(IServiceProvider services, string userId) =>
+    new(
+      services.GetRequiredService<AppDbContext>(), services.GetRequiredService<PlaylistPipeline>(),
+      services.GetRequiredService<PlaylistJobGate>(), NullLogger<McpServer>.Instance, userId);
 
-  private static JsonObject Call(string tool, object arguments) => new()
-  {
-    ["jsonrpc"] = "2.0",
-    ["id"] = 1,
-    ["method"] = "tools/call",
-    ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = JsonSerializer.SerializeToNode(arguments) },
-  };
+  private static JsonObject Call(string tool, object arguments) =>
+    new()
+    {
+      ["jsonrpc"] = "2.0",
+      ["id"] = 1,
+      ["method"] = "tools/call",
+      ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = JsonSerializer.SerializeToNode(arguments) },
+    };
 
   /// <summary>The node reached by following property names from <paramref name="node"/>.</summary>
   private static JsonNode? At(JsonNode? node, params string[] path)
@@ -233,7 +235,7 @@ http://streams.example/heat
     var init = await server.HandleAsync(
       JsonNode.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}"), CancellationToken.None);
     Assert.Equal(McpServer.ProtocolVersion, Field(init!["result"], "protocolVersion"));
-    Assert.NotNull(At(init["result"], "capabilities", "tools"));
+    Assert.NotNull(At(init!["result"], "capabilities", "tools"));
 
     var listed = await server.HandleAsync(
       new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 2, ["method"] = "tools/list" }, CancellationToken.None);
@@ -357,10 +359,35 @@ http://streams.example/heat
   }
 
   [Fact]
+  public async Task ExpandedOwnerSearch_FindsTheEnabledCopyPastTheScanWindow()
+  {
+    // 20,000 switched-off copies fill any fixed scan window; the one enabled copy sits behind all of them.
+    var text = new StringBuilder("#EXTM3U\n");
+    for (var i = 0; i < 20_000; i++)
+    {
+      text.AppendLine("#EXTINF:-1 group-title=\"Old Films\",Harbour Lights (2018)");
+      text.AppendLine($"http://streams.example/harbour-old-{i}");
+    }
+    text.AppendLine("#EXTINF:-1 group-title=\"Movies · 4K\",Harbour Lights (2018)");
+    text.AppendLine("http://streams.example/harbour");
+
+    var (_, id, ownerId) = await OwnedFromAsync(text.ToString(), "Old Films");
+    using var scope = factory.Services.CreateScope();
+    var server = Server(scope.ServiceProvider, ownerId);
+
+    var page = await TitlesPageAsync(server, new { playlistId = id, query = "Harbour", includeDisabledGroups = true });
+    var shown = TitleOf(Assert.Single(page["titles"]!.AsArray()));
+    Assert.True(shown.Enabled);
+    Assert.Equal("Movies · 4K", shown.Group);
+    Assert.Equal(1, IntField(page, "total"));
+  }
+
+  [Fact]
   public async Task Search_KeepsTitlesBeyondADuplicatePopulationReachable()
   {
+    // 20,000 copies of one film fill any fixed scan window; the second title sits behind all of them.
     var text = new StringBuilder("#EXTM3U\n");
-    for (var i = 0; i < 60; i++)
+    for (var i = 0; i < 20_000; i++)
     {
       text.AppendLine($"#EXTINF:-1 group-title=\"Movies · 4K\",Harbour Lights (2018)");
       text.AppendLine($"http://streams.example/harbour-{i}");
@@ -383,6 +410,30 @@ http://streams.example/heat
     });
     Assert.Equal("Carbon Copy", TitleOf(Assert.Single(second["titles"]!.AsArray())).Title);
     Assert.False(BoolField(second, "hasMore"));
+  }
+
+  [Fact]
+  public async Task Search_KindFilterReachesTitlesPastTheScanWindow()
+  {
+    // 20,000 films of another kind fill any fixed scan window; the one series behind them must still be found.
+    var text = new StringBuilder("#EXTM3U\n");
+    for (var i = 0; i < 20_000; i++)
+    {
+      text.AppendLine($"#EXTINF:-1 group-title=\"UK · Entertainment\",Ar Film {i:00000} (2001)");
+      text.AppendLine($"http://streams.example/ar-film-{i}");
+    }
+    text.AppendLine("#EXTINF:-1 group-title=\"Series · UK\",Ar Harbour S01E01");
+    text.AppendLine("http://streams.example/ar-harbour-1");
+
+    var (_, id, ownerId) = await OwnedFromAsync(text.ToString());
+    using var scope = factory.Services.CreateScope();
+    var server = Server(scope.ServiceProvider, ownerId);
+
+    var page = await TitlesPageAsync(server, new { playlistId = id, query = "ar", kinds = new[] { "Series" } });
+    var series = TitleOf(Assert.Single(page["titles"]!.AsArray()));
+    Assert.Equal("Series", series.Kind);
+    Assert.Equal("Ar Harbour", series.Title);
+    Assert.Equal(1, IntField(page, "total"));
   }
 
   [Fact]
@@ -427,8 +478,9 @@ http://streams.example/heat
   [Fact]
   public async Task Watchlist_FindsATitlePastTheSearchWindow()
   {
+    // 20,000 near-matches fill any fixed scan window; the exact watchlisted film sits behind all of them.
     var text = new StringBuilder("#EXTM3U\n");
-    for (var i = 0; i < 5001; i++)
+    for (var i = 0; i < 20_000; i++)
     {
       text.AppendLine($"#EXTINF:-1 group-title=\"Movies · 4K\",Kiln Echo {i:0000}");
       text.AppendLine($"http://streams.example/kiln-echo-{i}");

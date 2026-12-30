@@ -20,6 +20,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
 
   private const string Missing = "No playlist with that id is available to this account.";
   private const string Busy = "Strim is busy reading playlists. Try again shortly.";
+
   private static readonly HashSet<string> NoHiddenGroups = new(StringComparer.OrdinalIgnoreCase);
 
   /// <summary>The tools published by <c>tools/list</c>: name, description and the input schema an agent needs.</summary>
@@ -222,41 +223,41 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
       var read = await ReadAsync(access, cancellationToken);
       if (read.Index is not { } index) return new ToolAnswer(null, read.Error);
 
-      // MemoTitles scans the index once and collapses variants, episodes and cross-group copies, preferring an
-      // enabled copy wherever the title appears. Paging then walks that stable list without widening searches.
-      var found = index.MemoTitles(new PlaylistTitleQuery(query, null), read.Disabled, hideDisabled);
-      var kept = new List<PlaylistTitle>();
-      foreach (var title in found.Titles)
+      // Every match of the query is scanned, then the entries collapse into one title per mark key: variants, episodes,
+      // one title in several groups and a duplicated population all answer once, and an enabled copy supplies the group.
+      // Paging then walks those stable titles instead of entries.
+      var titles = Collapse(Scan(index, query, read.Disabled, hideDisabled, cancellationToken), read.Marks);
+      var kept = new List<McpTitle>();
+      foreach (var title in titles)
       {
         cancellationToken.ThrowIfCancellationRequested();
-        if (kinds.Count > 0 && !kinds.Contains(title.ContentType)) continue;
+        if (kinds.Count > 0 && !kinds.Contains(title.Kind)) continue;
         kept.Add(title);
       }
 
-      var titles = new JsonArray();
+      var page = new JsonArray();
       foreach (var title in kept.Skip(offset).Take(limit))
       {
         cancellationToken.ThrowIfCancellationRequested();
-        var (_, seen, rating, watchlist) = read.Marks.Lookup(title.Name, title.ContentType);
-        titles.Add(new JsonObject
+        page.Add(new JsonObject
         {
-          // The Library's own display title: it already strips an episode marker, a language tag, a variant and the
-          // year, and leaves a legitimate name such as "Ant-Man" whole.
+          // The Library's own display title and year: they already strip an episode marker, a language tag, a variant
+          // and the year, and leave a legitimate name such as "Ant-Man" whole.
           ["title"] = title.Title,
-          ["titleKey"] = title.MarkKey,
+          ["titleKey"] = title.Key,
           ["year"] = title.Year,
-          ["kind"] = title.ContentType.ToString(),
+          ["kind"] = title.Kind.ToString(),
           ["playlistId"] = playlistId.ToString(),
           ["groupId"] = title.GroupKey,
-          ["group"] = title.OutputGroup,
+          ["group"] = title.Group,
           ["enabled"] = title.Enabled,
-          ["seen"] = seen,
-          ["rating"] = rating,
-          ["watchlist"] = watchlist,
+          ["seen"] = title.Seen,
+          ["rating"] = title.Rating,
+          ["watchlist"] = title.Watchlist,
         });
       }
 
-      var returned = titles.Count;
+      var returned = page.Count;
       var hasMore = offset + returned < kept.Count;
       return new ToolAnswer(new JsonObject
       {
@@ -268,7 +269,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
         ["total"] = kept.Count,
         ["hasMore"] = hasMore,
         ["nextOffset"] = hasMore ? offset + returned : null,
-        ["titles"] = titles,
+        ["titles"] = page,
       }, null);
     }
   }
@@ -395,6 +396,11 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
 
   private sealed record ToolAnswer(JsonObject? Data, string? Error);
 
+  /// <summary>One title of a playlist answer, collapsed from every entry that shares its mark key.</summary>
+  private sealed record McpTitle(
+    string? Key, string Title, int? Year, PlaylistContentType Kind, string? GroupKey, string? Group, bool Enabled,
+    bool? Seen, int? Rating, bool? Watchlist);
+
   private async Task<ReadScope> ReadAsync(PlaylistReadAccess access, CancellationToken cancellationToken)
   {
     var marks = await LibraryMarks.LoadAsync(db, access.UserId, cancellationToken);
@@ -426,6 +432,80 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     }
   }
 
+  /// <summary>
+  /// Every match of one query: the index answers at most a window of matches per call, so the window grows until the
+  /// answer holds them all, with no fixed ceiling on the window. A duplicated population, and a title far past the
+  /// first window, stay reachable, and paging and the kind filter see the complete population.
+  /// </summary>
+  private static List<PlaylistSearchMatch> Scan(
+    PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled, CancellationToken cancellationToken)
+  {
+    var window = Limits.MaxSearchResults;
+    while (true)
+    {
+      cancellationToken.ThrowIfCancellationRequested();
+      var result = index.Search(query, disabled, window, hideDisabled, new HashSet<PlaylistContentType>(), Array.Empty<string>(), null);
+      var matches = result.Matches.ToList();
+      if (matches.Count >= result.Total) return matches;
+      var grown = (int)Math.Min(int.MaxValue, Math.Max(window * 4L, (long)result.Total));
+      if (grown <= window) return matches;
+      window = grown;
+    }
+  }
+
+  /// <summary>
+  /// The matches of one playlist answer as titles: entries that share a mark key are one title, in the order the index
+  /// returned them, and an enabled copy supplies the group of a title that sits in several groups. A live channel has no
+  /// mark key, so its entry name is its identity.
+  /// </summary>
+  private static List<McpTitle> Collapse(IReadOnlyList<PlaylistSearchMatch> matches, LibraryMarks marks)
+  {
+    var titles = new List<McpTitle>(matches.Count);
+    var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
+    var byName = new Dictionary<string, int>(StringComparer.Ordinal);
+    foreach (var match in matches)
+    {
+      var kind = match.ContentType;
+      var mark = kind switch
+      {
+        PlaylistContentType.Movies => MarkKey.From(match.Name, MarkKind.Film),
+        PlaylistContentType.Series => MarkKey.From(match.Name, MarkKind.Series),
+        _ => null,
+      };
+      var (_, seen, rating, watchlist) = marks.Lookup(match.Name, kind);
+
+      if (mark is null)
+      {
+        if (byName.TryGetValue(match.Name, out var seenName))
+        {
+          titles[seenName] = PreferEnabled(titles[seenName], match);
+          continue;
+        }
+
+        byName[match.Name] = titles.Count;
+        titles.Add(new McpTitle(null, match.Name, null, kind, match.GroupKey, match.OutputGroup, match.Enabled, seen, rating, watchlist));
+        continue;
+      }
+
+      if (byKey.TryGetValue(mark.Key, out var seenKey))
+      {
+        titles[seenKey] = PreferEnabled(titles[seenKey], match);
+        continue;
+      }
+
+      byKey[mark.Key] = titles.Count;
+      titles.Add(new McpTitle(mark.Key, mark.DisplayTitle, mark.Year, kind, match.GroupKey, match.OutputGroup, match.Enabled, seen, rating, watchlist));
+    }
+
+    return titles;
+  }
+
+  /// <summary>The same title, taking the group of the copy that is on when the copy already seen is switched off.</summary>
+  private static McpTitle PreferEnabled(McpTitle title, PlaylistSearchMatch match) =>
+    title.Enabled || !match.Enabled
+      ? title
+      : title with { GroupKey = match.GroupKey, Group = match.OutputGroup, Enabled = true };
+
   /// <summary>Where a marked title sits in the list, matched by its mark key, or not at all.</summary>
   private static (bool Found, string? Group) Locate(
     PlaylistSearchIndex index, HashSet<string> disabled, string titleKey, PlaylistContentType kind, LibraryMarks marks,
@@ -433,24 +513,13 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   {
     var parts = titleKey.Split(':', 3);
     var title = parts.Length == 3 && parts[2].Length > 0 ? parts[2] : titleKey;
-    var types = new HashSet<PlaylistContentType> { kind };
 
-    var window = Limits.MaxSearchResults;
-    for (var attempt = 0; attempt < 24; attempt++)
+    foreach (var match in Scan(index, title, disabled, true, cancellationToken))
     {
       cancellationToken.ThrowIfCancellationRequested();
-      var result = index.Search(title, disabled, window, true, types, Array.Empty<string>(), null);
-      foreach (var match in result.Matches)
-      {
-        if (string.Equals(marks.Lookup(match.Name, match.ContentType).Key, titleKey, StringComparison.Ordinal))
-          return (true, match.OutputGroup);
-      }
-
-      if (!result.HasMore) break;
-      var grown = (int)Math.Min(int.MaxValue, Math.Max(window + 1L, window * 4L));
-      var next = result.Total > window ? Math.Min(result.Total, grown) : grown;
-      if (next <= window) break;
-      window = next;
+      if (match.ContentType != kind) continue;
+      if (string.Equals(marks.Lookup(match.Name, match.ContentType).Key, titleKey, StringComparison.Ordinal))
+        return (true, match.OutputGroup);
     }
 
     return (false, null);
@@ -513,19 +582,21 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   private static int Number(JsonObject arguments, string name, int fallback = 0) =>
     arguments[name] is JsonValue value && value.TryGetValue<int>(out var number) ? number : fallback;
 
-  private static JsonObject Success(JsonNode? id, JsonNode result) => new()
-  {
-    ["jsonrpc"] = "2.0",
-    ["id"] = id?.DeepClone(),
-    ["result"] = result,
-  };
+  private static JsonObject Success(JsonNode? id, JsonNode result) =>
+    new()
+    {
+      ["jsonrpc"] = "2.0",
+      ["id"] = id?.DeepClone(),
+      ["result"] = result,
+    };
 
-  private static JsonObject Failure(JsonNode? id, int code, string message) => new()
-  {
-    ["jsonrpc"] = "2.0",
-    ["id"] = id?.DeepClone(),
-    ["error"] = new JsonObject { ["code"] = code, ["message"] = message },
-  };
+  private static JsonObject Failure(JsonNode? id, int code, string message) =>
+    new()
+    {
+      ["jsonrpc"] = "2.0",
+      ["id"] = id?.DeepClone(),
+      ["error"] = new JsonObject { ["code"] = code, ["message"] = message },
+    };
 
   private static JsonObject ToolFailure(JsonNode? id, string message) =>
     Success(id, new JsonObject
