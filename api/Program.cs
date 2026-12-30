@@ -113,6 +113,7 @@ app.MapProcessingEndpoints();
 app.MapLibraryEndpoints();
 app.MapMarkEndpoints();
 app.MapShareEndpoints();
+app.MapMcpEndpoints();
 app.MapSiteEndpoints(app.Environment, publicShareBaseUrl);
 
 app.Run();
