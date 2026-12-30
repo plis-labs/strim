@@ -162,7 +162,12 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
         playlist.Name,
         playlist.GroupCount,
         playlist.TotalChannels,
-        Owner = db.Users.Where(u => u.Id == playlist.OwnerId).Select(u => u.UserName).FirstOrDefault(),
+        Owner = db.Users.Where(u => u.Id == playlist.OwnerId)
+          .Select(u => new SharePerson(
+            u.UserName,
+            EF.Property<string?>(u, AppDbContext.DisplayNameProperty),
+            EF.Property<string?>(u, AppDbContext.AvatarProperty)))
+          .FirstOrDefault(),
       }).ToListAsync(cancellationToken);
 
     var lists = new JsonArray();
@@ -182,7 +187,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
         ["playlistId"] = playlist.Id.ToString(),
         ["name"] = playlist.Name,
         ["role"] = "viewer",
-        ["ownerName"] = playlist.Owner,
+        ["ownerName"] = playlist.Owner?.Name,
         ["groups"] = playlist.GroupCount,
         ["titles"] = playlist.TotalChannels,
       });
@@ -540,10 +545,11 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     CancellationToken cancellationToken)
   {
     var parts = titleKey.Split(':', 3);
-    var title = Clean(parts.Length == 3 && parts[2].Length > 0 ? parts[2] : titleKey);
-    var wanted = Clean(titleKey);
-    // The whole title first, then its longest word: the key keeps only the title, so a narrower query still reaches an
-    // entry however the provider spaced or decorated its name.
+    var keyTitle = parts.Length == 3 && parts[2].Length > 0 ? parts[2] : titleKey;
+    var title = Clean(keyTitle);
+    var wanted = titleKey;
+    // Try the key's own title before the cleaned form, then its longest word: a narrower query still reaches an entry
+    // however the provider spaced or decorated its name. Only an exact mark key proves availability.
     var longest = title.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
       .Where(word => word.Length >= Limits.MinSearchQueryLength)
       .OrderByDescending(word => word.Length)
@@ -551,14 +557,14 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
       .FirstOrDefault();
 
     var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var query in new[] { title, longest })
+    foreach (var query in new[] { keyTitle, title, longest })
     {
       if (string.IsNullOrEmpty(query) || !tried.Add(query)) continue;
       foreach (var match in Scan(index, query, disabled, true, cancellationToken))
       {
         cancellationToken.ThrowIfCancellationRequested();
         if (match.ContentType != kind) continue;
-        if (string.Equals(Clean(marks.Lookup(match.Name, match.ContentType).Key ?? string.Empty), wanted, StringComparison.Ordinal))
+        if (string.Equals(marks.Lookup(match.Name, match.ContentType).Key, wanted, StringComparison.Ordinal))
           return (true, match.OutputGroup);
       }
     }

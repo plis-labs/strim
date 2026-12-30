@@ -65,7 +65,9 @@ public static class PlaylistServices
 /// </summary>
 internal sealed class RedactingCacheLogger(ILogger inner) : ILogger<PlaylistFileCache>
 {
-  public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
+  public IDisposable? BeginScope<TState>(TState state) where TState : notnull =>
+    inner.BeginScope(new RedactedScope(Redact(
+      state is Exception exception ? exception.GetType().Name : state.ToString() ?? string.Empty)));
 
   public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
 
@@ -98,4 +100,9 @@ internal sealed class RedactingCacheLogger(ILogger inner) : ILogger<PlaylistFile
   }
 
   private readonly record struct Redacted(string Message);
+
+  private sealed class RedactedScope(string message)
+  {
+    public override string ToString() => message;
+  }
 }

@@ -3,11 +3,13 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Api.Configuration;
 using Api.Data;
 using Api.Services;
 using Api.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -551,6 +553,16 @@ http://streams.example/heat
       Assert.Equal(2, lists.Select(l => Field(l, "playlistId")).Distinct().Count());
     }
 
+    using (var profileScope = factory.Services.CreateScope())
+    {
+      var db = profileScope.ServiceProvider.GetRequiredService<AppDbContext>();
+      var user = await db.Users.SingleAsync(u => u.Id == ownerId);
+      user.UserName = "owner@example.invalid";
+      user.NormalizedUserName = "OWNER@EXAMPLE.INVALID";
+      db.Entry(user).Property<string?>(AppDbContext.DisplayNameProperty).CurrentValue = "Pool owner";
+      await db.SaveChangesAsync();
+    }
+
     var (_, viewerId) = await ViewerOfAsync(owner, id);
     using var viewerScope = factory.Services.CreateScope();
     var viewerServer = Server(viewerScope.ServiceProvider, viewerId);
@@ -559,6 +571,7 @@ http://streams.example/heat
     Assert.Equal(id.ToString(), Field(only, "playlistId"));
     Assert.Equal("viewer", Field(only, "role"));
     Assert.Equal("Home", Field(only, "name"));
+    Assert.Equal("Pool owner", Field(only, "ownerName"));
   }
 
   [Fact]
@@ -679,6 +692,36 @@ http://streams.example/heat
     }
 
     Assert.Equal(before, await SnapshotAsync(id, ownerId));
+  }
+
+  [Fact]
+  public void CacheLogScopes_AreRedacted()
+  {
+    var inner = new CaptureLogger();
+    var logger = new RedactingCacheLogger(inner);
+
+    logger.BeginScope("/tmp/private-cache");
+    logger.LogError(new InvalidOperationException("could not read /tmp/private-cache"), "failed /tmp/private-cache");
+
+    Assert.Equal(2, inner.Entries.Count);
+    Assert.All(inner.Entries, entry => Assert.DoesNotContain("/tmp/private-cache", entry));
+  }
+
+  private sealed class CaptureLogger : ILogger
+  {
+    public List<string> Entries { get; } = new();
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+    {
+      Entries.Add(state.ToString() ?? string.Empty);
+      return null;
+    }
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(
+      LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+      Entries.Add(formatter(state, exception));
   }
 
   private async Task<string> SnapshotAsync(Guid id, string ownerId)
