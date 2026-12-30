@@ -42,12 +42,18 @@ http://streams.example/harbour-old
 http://streams.example/harbour
 """;
 
+  // The episode marker may carry a gap, as "S01 E01"; the Library recognises both forms. The film copies differ in a
+  // leading language tag and a trailing quality marker, which name a variant of one title.
   private const string DisplayFormats = """
 #EXTM3U
 #EXTINF:-1 group-title="Series · UK",Harbour Lights S01 E01
 http://streams.example/harbour-s1e1
 #EXTINF:-1 group-title="Series · UK",Harbour Lights S01 E02
 http://streams.example/harbour-s1e2
+#EXTINF:-1 group-title="Series · UK",FBI - Most Wanted S01 E01
+http://streams.example/fbi-mw-s1e1
+#EXTINF:-1 group-title="Series · UK",Most Wanted S01 E01
+http://streams.example/mw-s1e1
 #EXTINF:-1 group-title="Movies · 4K",DE - Heat (1995) 4K
 http://streams.example/heat-de
 #EXTINF:-1 group-title="Movies · 4K",Heat (1995)
@@ -322,22 +328,28 @@ http://streams.example/heat
   }
 
   [Fact]
-  public async Task DisplayTitle_StripsSpacedEpisodeMarkersAndLanguagePrefixes()
+  public async Task DisplayTitle_StripsEpisodeMarkersAndLanguagePrefixes()
   {
     var (_, id, ownerId) = await OwnedFromAsync(DisplayFormats);
     using var scope = factory.Services.CreateScope();
     var server = Server(scope.ServiceProvider, ownerId);
 
-    // "S01 E01" with a space between the markers still collapses to the series title.
+    // The two episodes of one series collapse to the series title.
     var series = TitleOf(Assert.Single(await TitlesAsync(server, id, "Harbour")));
     Assert.Equal("Harbour Lights", series.Title);
     Assert.Equal("Series", series.Kind);
 
-    // A leading language tag is not part of the film's name; both copies collapse into one title.
+    // A leading language tag and a trailing quality marker are not part of the film's name; both copies collapse into
+    // one title, with its year apart.
     var heat = TitleOf(Assert.Single(await TitlesAsync(server, id, "Heat")));
     Assert.Equal("Heat", heat.Title);
     Assert.Equal(1995, heat.Year);
     Assert.Equal("Movies", heat.Kind);
+
+    // An upper-case prefix that is not a language tag stays part of the title, so these two series remain distinct.
+    var mostWanted = await TitlesAsync(server, id, "Most Wanted");
+    Assert.Equal(2, mostWanted.Count);
+    Assert.Equal(2, mostWanted.Select(t => TitleOf(t).Key).Distinct().Count());
   }
 
   [Fact]

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Api.Data;
 using Api.Endpoints;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,15 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   private const string Busy = "Strim is busy reading playlists. Try again shortly.";
 
   private static readonly HashSet<string> NoHiddenGroups = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>A gap a provider leaves inside an episode marker, as "S01 E01".</summary>
+  private static readonly Regex EpisodeGap = new(@"\b([Ss]\d{1,2})\s+(?=[Ee]\d{1,3}\b)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+  /// <summary>A leading language tag, as "DE - " or "UK| ". Only an upper-case tag counts, so a title as "It Chapter Two" stays whole.</summary>
+  private static readonly Regex LanguageTag = new(@"^\s*[A-Z]{2,3}\s*[-–]\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+  /// <summary>A trailing quality marker, as " 4K", which names a variant and not part of the title.</summary>
+  private static readonly Regex QualityMarker = new(@"\s+(?:4K|UHD|FHD|HD|SD)\s*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
   /// <summary>The tools published by <c>tools/list</c>: name, description and the input schema an agent needs.</summary>
   public static readonly JsonArray Tools = JsonNode.Parse("""
@@ -433,9 +443,10 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   }
 
   /// <summary>
-  /// Every match of one query: the index answers at most a window of matches per call, so the window grows until the
-  /// answer holds them all, with no fixed ceiling on the window. A duplicated population, and a title far past the
-  /// first window, stay reachable, and paging and the kind filter see the complete population.
+  /// Every match of one query. The index answers at most a window of matches per call, so the window grows until the
+  /// index has nothing left to give: fewer matches than the window, and no hint that more remain. A duplicated
+  /// population, and a title far past the first window, stay reachable, so paging and the kind filter see the whole
+  /// population.
   /// </summary>
   private static List<PlaylistSearchMatch> Scan(
     PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled, CancellationToken cancellationToken)
@@ -446,11 +457,25 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
       cancellationToken.ThrowIfCancellationRequested();
       var result = index.Search(query, disabled, window, hideDisabled, new HashSet<PlaylistContentType>(), Array.Empty<string>(), null);
       var matches = result.Matches.ToList();
-      if (matches.Count >= result.Total) return matches;
-      var grown = (int)Math.Min(int.MaxValue, Math.Max(window * 4L, (long)result.Total));
+      // A full window, or the index's own hint of more, means the answer may be cut short; anything less is all of it.
+      if (matches.Count < window || !result.HasMore || window == int.MaxValue) return matches;
+      var grown = (int)Math.Min(int.MaxValue, Math.Max(window * 4L, (long)matches.Count + 1));
       if (grown <= window) return matches;
       window = grown;
     }
+  }
+
+  /// <summary>
+  /// The entry name without the decoration a provider wraps around a title: a gap inside an episode marker
+  /// ("S01 E01"), a leading language tag ("DE - ") and a trailing quality marker (" 4K"). Names without such
+  /// decoration, and a title such as "Ant-Man", are returned unchanged, so the Library's mark key groups the copies of
+  /// one title and keeps the display title clean.
+  /// </summary>
+  private static string Clean(string name)
+  {
+    var text = EpisodeGap.Replace(name, "$1");
+    text = LanguageTag.Replace(text, string.Empty);
+    return QualityMarker.Replace(text, string.Empty);
   }
 
   /// <summary>
@@ -466,24 +491,27 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     foreach (var match in matches)
     {
       var kind = match.ContentType;
+      // The Library names a film or series by its entry name; MarkKey.From and LibraryMarks.Lookup share that
+      // identity, so variants and episodes collapse without a separate cleanup that could merge distinct titles.
+      var name = match.Name;
       var mark = kind switch
       {
-        PlaylistContentType.Movies => MarkKey.From(match.Name, MarkKind.Film),
-        PlaylistContentType.Series => MarkKey.From(match.Name, MarkKind.Series),
+        PlaylistContentType.Movies => MarkKey.From(name, MarkKind.Film),
+        PlaylistContentType.Series => MarkKey.From(name, MarkKind.Series),
         _ => null,
       };
-      var (_, seen, rating, watchlist) = marks.Lookup(match.Name, kind);
+      var (_, seen, rating, watchlist) = marks.Lookup(name, kind);
 
       if (mark is null)
       {
-        if (byName.TryGetValue(match.Name, out var seenName))
+        if (byName.TryGetValue(name, out var seenName))
         {
           titles[seenName] = PreferEnabled(titles[seenName], match);
           continue;
         }
 
-        byName[match.Name] = titles.Count;
-        titles.Add(new McpTitle(null, match.Name, null, kind, match.GroupKey, match.OutputGroup, match.Enabled, seen, rating, watchlist));
+        byName[name] = titles.Count;
+        titles.Add(new McpTitle(null, name, null, kind, match.GroupKey, match.OutputGroup, match.Enabled, seen, rating, watchlist));
         continue;
       }
 
@@ -512,14 +540,27 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     CancellationToken cancellationToken)
   {
     var parts = titleKey.Split(':', 3);
-    var title = parts.Length == 3 && parts[2].Length > 0 ? parts[2] : titleKey;
+    var title = Clean(parts.Length == 3 && parts[2].Length > 0 ? parts[2] : titleKey);
+    var wanted = Clean(titleKey);
+    // The whole title first, then its longest word: the key keeps only the title, so a narrower query still reaches an
+    // entry however the provider spaced or decorated its name.
+    var longest = title.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+      .Where(word => word.Length >= Limits.MinSearchQueryLength)
+      .OrderByDescending(word => word.Length)
+      .ThenBy(word => word, StringComparer.Ordinal)
+      .FirstOrDefault();
 
-    foreach (var match in Scan(index, title, disabled, true, cancellationToken))
+    var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var query in new[] { title, longest })
     {
-      cancellationToken.ThrowIfCancellationRequested();
-      if (match.ContentType != kind) continue;
-      if (string.Equals(marks.Lookup(match.Name, match.ContentType).Key, titleKey, StringComparison.Ordinal))
-        return (true, match.OutputGroup);
+      if (string.IsNullOrEmpty(query) || !tried.Add(query)) continue;
+      foreach (var match in Scan(index, query, disabled, true, cancellationToken))
+      {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (match.ContentType != kind) continue;
+        if (string.Equals(Clean(marks.Lookup(match.Name, match.ContentType).Key ?? string.Empty), wanted, StringComparison.Ordinal))
+          return (true, match.OutputGroup);
+      }
     }
 
     return (false, null);
