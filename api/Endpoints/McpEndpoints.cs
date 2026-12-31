@@ -9,8 +9,9 @@ namespace Api.Endpoints;
 
 /// <summary>
 /// The MCP surface at <c>POST /api/mcp</c>: JSON-RPC 2.0 with <c>initialize</c>, <c>tools/list</c> and <c>tools/call</c>,
-/// answered as the signed-in Strim account. It is read-only, so it carries no antiforgery requirement, like the other
-/// read-only POST routes; the session cookie identifies the caller and the general rate limit bounds it.
+/// answered as the signed-in Strim account. It changes nothing, but a non-GET API route validates the antiforgery token
+/// like every other one, so the caller sends X-CSRF-TOKEN beside the session cookie; the session cookie identifies the
+/// caller and the general rate limit bounds it.
 /// </summary>
 public static class McpEndpoints
 {
@@ -57,6 +58,7 @@ public static class McpEndpoints
         // A notification has no answer; the client only needs to know it arrived.
         return answer is null ? Results.Accepted() : Results.Json(answer);
       })
+      .RequireCsrfToken()
       .RequireAuthorization()
       .RequireRateLimiting(Security.RateLimits.General);
 

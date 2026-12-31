@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Api.Data;
 using Api.Endpoints;
 using Microsoft.EntityFrameworkCore;
@@ -23,15 +22,6 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   private const string Busy = "Strim is busy reading playlists. Try again shortly.";
 
   private static readonly HashSet<string> NoHiddenGroups = new(StringComparer.OrdinalIgnoreCase);
-
-  /// <summary>A gap a provider leaves inside an episode marker, as "S01 E01".</summary>
-  private static readonly Regex EpisodeGap = new(@"\b([Ss]\d{1,2})\s+(?=[Ee]\d{1,3}\b)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-  /// <summary>A leading language tag, as "DE - " or "UK| ". Only an upper-case tag counts, so a title as "It Chapter Two" stays whole.</summary>
-  private static readonly Regex LanguageTag = new(@"^\s*[A-Z]{2,3}\s*[-–]\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-  /// <summary>A trailing quality marker, as " 4K", which names a variant and not part of the title.</summary>
-  private static readonly Regex QualityMarker = new(@"\s+(?:4K|UHD|FHD|HD|SD)\s*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
   /// <summary>The tools published by <c>tools/list</c>: name, description and the input schema an agent needs.</summary>
   public static readonly JsonArray Tools = JsonNode.Parse("""
@@ -152,7 +142,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     var owned = await db.Playlists.AsNoTracking().Where(p => p.OwnerId == userId)
       .Select(p => new { p.Id, p.Name, p.GroupCount, p.TotalChannels, p.DisabledGroups })
       .ToListAsync(cancellationToken);
-    var shared = await (
+    var sharedRows = await (
       from share in db.PlaylistShares.AsNoTracking()
       where share.ViewerUserId == userId
       join playlist in db.Playlists on share.PlaylistId equals playlist.Id
@@ -162,13 +152,31 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
         playlist.Name,
         playlist.GroupCount,
         playlist.TotalChannels,
-        Owner = db.Users.Where(u => u.Id == playlist.OwnerId)
-          .Select(u => new SharePerson(
-            u.UserName,
-            EF.Property<string?>(u, AppDbContext.DisplayNameProperty),
-            EF.Property<string?>(u, AppDbContext.AvatarProperty)))
-          .FirstOrDefault(),
+        playlist.OwnerId,
       }).ToListAsync(cancellationToken);
+    var ownerIds = sharedRows.Select(r => r.OwnerId).Distinct().ToList();
+    var owners = await db.Users.AsNoTracking()
+      .Where(u => ownerIds.Contains(u.Id))
+      .Select(u => new
+      {
+        u.Id,
+        u.UserName,
+        DisplayName = EF.Property<string?>(u, AppDbContext.DisplayNameProperty),
+        Avatar = EF.Property<string?>(u, AppDbContext.AvatarProperty),
+      })
+      .ToListAsync(cancellationToken);
+    var shared = sharedRows.Select(r =>
+    {
+      var owner = owners.FirstOrDefault(o => o.Id == r.OwnerId);
+      return new
+      {
+        r.Id,
+        r.Name,
+        r.GroupCount,
+        r.TotalChannels,
+        Owner = owner is null ? null : new SharePerson(owner.UserName, owner.DisplayName, owner.Avatar),
+      };
+    }).ToList();
 
     var lists = new JsonArray();
     foreach (var playlist in owned.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Id))
@@ -449,38 +457,27 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
 
   /// <summary>
   /// Every match of one query. The index answers at most a window of matches per call, so the window grows until the
-  /// index has nothing left to give: fewer matches than the window, and no hint that more remain. A duplicated
+  /// index has nothing left to give: no hint that more remain, or no more match at a wider window. A duplicated
   /// population, and a title far past the first window, stay reachable, so paging and the kind filter see the whole
   /// population.
   /// </summary>
   private static List<PlaylistSearchMatch> Scan(
     PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled, CancellationToken cancellationToken)
   {
-    var window = Limits.MaxSearchResults;
+    var window = (long)Limits.MaxSearchResults;
+    var matches = new List<PlaylistSearchMatch>();
     while (true)
     {
       cancellationToken.ThrowIfCancellationRequested();
-      var result = index.Search(query, disabled, window, hideDisabled, new HashSet<PlaylistContentType>(), Array.Empty<string>(), null);
-      var matches = result.Matches.ToList();
-      // A full window, or the index's own hint of more, means the answer may be cut short; anything less is all of it.
-      if (matches.Count < window || !result.HasMore || window == int.MaxValue) return matches;
-      var grown = (int)Math.Min(int.MaxValue, Math.Max(window * 4L, (long)matches.Count + 1));
-      if (grown <= window) return matches;
-      window = grown;
+      var result = index.Search(query, disabled, (int)window, hideDisabled, new HashSet<PlaylistContentType>(), Array.Empty<string>(), null);
+      // A wider window is the only way to see past the end of an answer, so the window keeps growing while a call that
+      // asked for more also returned more: a population that fills the window, and an index that caps its answer, both
+      // leave the titles behind it reachable for paging and the kind filter.
+      var wider = result.Matches.Count > matches.Count;
+      if (wider) matches = result.Matches.ToList();
+      if (!result.HasMore || window == int.MaxValue || !wider) return matches;
+      window = Math.Min(int.MaxValue, Math.Max(window * 4, (long)result.Matches.Count + 1));
     }
-  }
-
-  /// <summary>
-  /// The entry name without the decoration a provider wraps around a title: a gap inside an episode marker
-  /// ("S01 E01"), a leading language tag ("DE - ") and a trailing quality marker (" 4K"). Names without such
-  /// decoration, and a title such as "Ant-Man", are returned unchanged, so the Library's mark key groups the copies of
-  /// one title and keeps the display title clean.
-  /// </summary>
-  private static string Clean(string name)
-  {
-    var text = EpisodeGap.Replace(name, "$1");
-    text = LanguageTag.Replace(text, string.Empty);
-    return QualityMarker.Replace(text, string.Empty);
   }
 
   /// <summary>
@@ -496,8 +493,8 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     foreach (var match in matches)
     {
       var kind = match.ContentType;
-      // The Library names a film or series by its entry name; MarkKey.From and LibraryMarks.Lookup share that
-      // identity, so variants and episodes collapse without a separate cleanup that could merge distinct titles.
+      // The entry name itself: MarkKey.From and LibraryMarks.Lookup see the text the Library's titles path gives them,
+      // so a mark lands on the title the Library names and two titles that merely start alike stay apart.
       var name = match.Name;
       var mark = kind switch
       {
@@ -544,20 +541,19 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     PlaylistSearchIndex index, HashSet<string> disabled, string titleKey, PlaylistContentType kind, LibraryMarks marks,
     CancellationToken cancellationToken)
   {
-    var parts = titleKey.Split(':', 3);
-    var keyTitle = parts.Length == 3 && parts[2].Length > 0 ? parts[2] : titleKey;
-    var title = Clean(keyTitle);
+    var keyTitle = ParseKey(titleKey).Title is { Length: > 0 } title ? title : titleKey;
     var wanted = titleKey;
-    // Try the key's own title before the cleaned form, then its longest word: a narrower query still reaches an entry
-    // however the provider spaced or decorated its name. Only an exact mark key proves availability.
-    var longest = title.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    // Try the key's own title, then its longest word: a narrower query still reaches an entry however the provider
+    // spaced or decorated its name. Only the entry's own mark key proves availability, so a differently named title
+    // that merely reads alike never answers for this one.
+    var longest = keyTitle.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
       .Where(word => word.Length >= Limits.MinSearchQueryLength)
       .OrderByDescending(word => word.Length)
       .ThenBy(word => word, StringComparer.Ordinal)
       .FirstOrDefault();
 
     var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var query in new[] { keyTitle, title, longest })
+    foreach (var query in new[] { keyTitle, longest })
     {
       if (string.IsNullOrEmpty(query) || !tried.Add(query)) continue;
       foreach (var match in Scan(index, query, disabled, true, cancellationToken))
@@ -579,21 +575,32 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     return Math.Max(0, total - hidden);
   }
 
+  /// <summary>
+  /// The parts of a mark key, <c>film:1995|heat</c>: the kind before the first colon, then the optional year and the
+  /// title. A key without a year keeps its whole remainder as the title.
+  /// </summary>
+  private static (string Kind, int? Year, string Title) ParseKey(string titleKey)
+  {
+    var colon = titleKey.IndexOf(':');
+    var kind = colon < 0 ? titleKey : titleKey[..colon];
+    var rest = colon < 0 ? string.Empty : titleKey[(colon + 1)..];
+    var digits = 0;
+    while (digits < rest.Length && char.IsAsciiDigit(rest[digits])) digits++;
+    var year = digits > 0 && int.TryParse(rest[..digits], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+      ? parsed
+      : (int?)null;
+    return (kind, year, rest[digits..].TrimStart(':', '|', ' '));
+  }
+
   private static PlaylistContentType? KindOfKey(string titleKey) =>
-    titleKey.Split(':', 3)[0] switch
+    ParseKey(titleKey).Kind switch
     {
       "film" => PlaylistContentType.Movies,
       "series" => PlaylistContentType.Series,
       _ => null,
     };
 
-  private static int? YearOfKey(string? titleKey)
-  {
-    var parts = titleKey?.Split(':', 3);
-    return parts is { Length: 3 } && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var year)
-      ? year
-      : null;
-  }
+  private static int? YearOfKey(string? titleKey) => titleKey is null ? null : ParseKey(titleKey).Year;
 
   private static bool Kinds(JsonObject arguments, out HashSet<PlaylistContentType> kinds, out string? error)
   {

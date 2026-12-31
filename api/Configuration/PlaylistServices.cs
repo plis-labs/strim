@@ -18,7 +18,7 @@ public static class PlaylistServices
     // provider's log as well, because a provider-specific rule outranks the filter.
     services.AddLogging(logging => logging.AddFilter("Api.Services.PlaylistFileCache", LogLevel.Error));
     services.AddSingleton<ILogger<PlaylistFileCache>>(provider =>
-      new RedactingCacheLogger(provider.GetRequiredService<ILoggerFactory>().CreateLogger<PlaylistFileCache>()));
+      new PathRedactingCacheLogger(provider.GetRequiredService<ILoggerFactory>().CreateLogger<PlaylistFileCache>()));
     services.AddSingleton<PlaylistFileCache>();
     services.AddSingleton<PlaylistSourceFetcher>();
     services.AddSingleton<PlaylistJobGate>();
@@ -63,7 +63,7 @@ public static class PlaylistServices
 /// even a provider whose own rule outranks the category filter. The message and the exception's type stay, so a full
 /// disk or a permission problem remains diagnosable.
 /// </summary>
-internal sealed class RedactingCacheLogger(ILogger inner) : ILogger<PlaylistFileCache>
+internal sealed class PathRedactingCacheLogger(ILogger inner) : ILogger<PlaylistFileCache>
 {
   public IDisposable? BeginScope<TState>(TState state) where TState : notnull =>
     inner.BeginScope(new RedactedScope(Redact(

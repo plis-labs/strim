@@ -157,14 +157,24 @@ http://streams.example/heat
       BoolField(node, "enabled"),
       TextField(node, "availability"));
 
+  /// <summary>The distinct mark keys the Library gives these entry names, in the order they are given.</summary>
+  private static List<string> KeysOf(params (string Name, MarkKind Kind)[] entries) =>
+    entries.Select(e => MarkKey.From(e.Name, e.Kind)!.Key).Distinct(StringComparer.Ordinal).ToList();
+
   /// <summary>
   /// Registers the playlist body at a fresh stub URL so the pipeline's URL-keyed source cache can never
   /// serve one test's body to another test sharing this factory.
   /// </summary>
   private string StubUrl(string playlist)
   {
-    var url = $"{StrimAppFactory.UpstreamUrl}?fixture={Guid.NewGuid():N}";
-    factory.UpstreamPlaylists[url] = playlist;
+    // Registered where the factory's stub handler reads a whole address, query included, as FetchLoggingTests does:
+    // the playlist URL key alone is one key for every fixture this class shares the factory with.
+    var separator = StrimAppFactory.UpstreamUrl.Contains('?') ? '&' : '?';
+    var url = $"{StrimAppFactory.UpstreamUrl}{separator}fixture={Guid.NewGuid():N}";
+    factory.UpstreamResponses[url] = () => new HttpResponseMessage(HttpStatusCode.OK)
+    {
+      Content = new StringContent(playlist, Encoding.UTF8, "application/x-mpegurl"),
+    };
     return url;
   }
 
@@ -232,6 +242,10 @@ http://streams.example/heat
     var anonymous = factory.CreateClient();
     var denied = await anonymous.PostAsJsonAsync("/api/mcp", new { jsonrpc = "2.0", id = 1, method = "initialize" });
     Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+
+    // A signed-in caller without the antiforgery token is refused, as on every other non-GET API route.
+    var withoutToken = await client.PostAsync("/api/mcp", new { jsonrpc = "2.0", id = 4, method = "initialize" }, withCsrf: false);
+    Assert.Equal(HttpStatusCode.BadRequest, withoutToken.StatusCode);
   }
 
   [Fact]
@@ -330,28 +344,99 @@ http://streams.example/heat
   }
 
   [Fact]
-  public async Task DisplayTitle_StripsEpisodeMarkersAndLanguagePrefixes()
+  public async Task DisplayTitle_AndGrouping_FollowTheLibrarysMarks()
   {
     var (_, id, ownerId) = await OwnedFromAsync(DisplayFormats);
     using var scope = factory.Services.CreateScope();
     var server = Server(scope.ServiceProvider, ownerId);
 
-    // The two episodes of one series collapse to the series title.
-    var series = TitleOf(Assert.Single(await TitlesAsync(server, id, "Harbour")));
-    Assert.Equal("Harbour Lights", series.Title);
-    Assert.Equal("Series", series.Kind);
+    // One title per mark key, as the Library's titles path groups them, and each answer keeps the entry's kind.
+    var seriesKeys = KeysOf(("Harbour Lights S01 E01", MarkKind.Series), ("Harbour Lights S01 E02", MarkKind.Series));
+    var series = await TitlesAsync(server, id, "Harbour");
+    Assert.Equal(seriesKeys.Count, series.Count);
+    Assert.All(series, t => Assert.Equal("Series", TitleOf(t).Kind));
+    // The answer also carries the keys and the display title the Library gives the name: the spaced episode marker
+    // is stripped, exactly as the Library's titles path shows it.
+    var seriesReturnedKeys = series.Select(t => TitleOf(t).Key).ToList();
+    Assert.All(seriesReturnedKeys, key => Assert.NotNull(key));
+    Assert.Equal(seriesKeys.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
+      seriesReturnedKeys.Select(k => k!).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+    Assert.All(series, t => Assert.Equal("Harbour Lights", TitleOf(t).Title));
 
-    // A leading language tag and a trailing quality marker are not part of the film's name; both copies collapse into
-    // one title, with its year apart.
-    var heat = TitleOf(Assert.Single(await TitlesAsync(server, id, "Heat")));
-    Assert.Equal("Heat", heat.Title);
-    Assert.Equal(1995, heat.Year);
-    Assert.Equal("Movies", heat.Kind);
+    // The year stands apart from the display title, whatever decoration a provider wraps around the name.
+    var heatKeys = KeysOf(("DE - Heat (1995) 4K", MarkKind.Film), ("Heat (1995)", MarkKind.Film));
+    var plainKey = MarkKey.From("Heat (1995)", MarkKind.Film)!.Key;
+    var heat = await TitlesAsync(server, id, "Heat");
+    Assert.Equal(heatKeys.Count, heat.Count);
+    var plain = TitleOf(Assert.Single(heat.Where(t => TitleOf(t).Key == plainKey).ToList()));
+    Assert.Equal("Heat", plain.Title);
+    Assert.Equal(1995, plain.Year);
+    Assert.Equal("Movies", plain.Kind);
 
-    // An upper-case prefix that is not a language tag stays part of the title, so these two series remain distinct.
+    // Two names that only start alike keep the keys the Library gives them, so neither answer covers the other.
+    var fbiMark = MarkKey.From("FBI - Most Wanted S01 E01", MarkKind.Series)!;
+    var plainMark = MarkKey.From("Most Wanted S01 E01", MarkKind.Series)!;
+    var mostWantedKeys = KeysOf(("FBI - Most Wanted S01 E01", MarkKind.Series), ("Most Wanted S01 E01", MarkKind.Series));
     var mostWanted = await TitlesAsync(server, id, "Most Wanted");
-    Assert.Equal(2, mostWanted.Count);
-    Assert.Equal(2, mostWanted.Select(t => TitleOf(t).Key).Distinct().Count());
+    Assert.Equal(mostWantedKeys.Count, mostWanted.Count);
+    // A bare count would let two rows carrying the same or a null key pass, so the returned keys are compared with
+    // the distinct keys the Library gives the two names, and each row must carry its own key and display title.
+    var returnedKeys = mostWanted.Select(t => TitleOf(t).Key).ToList();
+    Assert.All(returnedKeys, key => Assert.NotNull(key));
+    Assert.Equal(mostWantedKeys.Count, returnedKeys.Distinct(StringComparer.Ordinal).Count());
+    Assert.Equal(mostWantedKeys.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
+      returnedKeys.Select(k => k!).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+    Assert.Equal(fbiMark.DisplayTitle, TitleOf(Assert.Single(mostWanted.Where(t => TitleOf(t).Key == fbiMark.Key).ToList())).Title);
+    Assert.Equal(plainMark.DisplayTitle, TitleOf(Assert.Single(mostWanted.Where(t => TitleOf(t).Key == plainMark.Key).ToList())).Title);
+  }
+
+  [Fact]
+  public async Task Search_KeepsATwoLetterPrefixApart()
+  {
+    // "AI - " belongs to the film's name. The Library's mark key keeps it apart from the film that only shares the
+    // rest of the name, so the answer holds both titles and lends neither one's mark to the other.
+    var text = new StringBuilder("#EXTM3U\n");
+    text.AppendLine("#EXTINF:-1 group-title=\"Movies · 4K\",AI - Harbour Lights (2018)");
+    text.AppendLine("http://streams.example/harbour-ai");
+    text.AppendLine("#EXTINF:-1 group-title=\"Movies · 4K\",Harbour Lights (2018)");
+    text.AppendLine("http://streams.example/harbour");
+
+    var (owner, id, ownerId) = await OwnedFromAsync(text.ToString());
+    var prefixed = MarkKey.From("AI - Harbour Lights (2018)", MarkKind.Film)!.Key;
+    (await owner.SendAsync(HttpMethod.Put, "/api/marks", new { name = "Harbour Lights (2018)", kind = "film", watchlist = true }))
+      .EnsureSuccessStatusCode();
+
+    using var scope = factory.Services.CreateScope();
+    var server = Server(scope.ServiceProvider, ownerId);
+    var titles = await TitlesAsync(server, id, "Harbour");
+    Assert.Equal(new[] { prefixed, Harbour }.Distinct(StringComparer.Ordinal).Count(), titles.Count);
+    Assert.True(BoolField(Assert.Single(titles.Where(t => TitleOf(t).Key == Harbour).ToList()), "watchlist"));
+    if (prefixed != Harbour)
+      Assert.Null(BoolField(Assert.Single(titles.Where(t => TitleOf(t).Key == prefixed).ToList()), "watchlist"));
+  }
+
+  [Fact]
+  public async Task Watchlist_Availability_FollowsTheLibrarysTitleKey()
+  {
+    // The list holds one film whose name only starts with the watchlisted title's name.
+    var text = new StringBuilder("#EXTM3U\n");
+    text.AppendLine("#EXTINF:-1 group-title=\"Movies · 4K\",AI - Kiln (2026)");
+    text.AppendLine("http://streams.example/kiln-ai");
+
+    var (owner, id, ownerId) = await OwnedFromAsync(text.ToString());
+    (await owner.SendAsync(HttpMethod.Put, "/api/marks", new { name = "Kiln (2026)", kind = "film", watchlist = true }))
+      .EnsureSuccessStatusCode();
+
+    using var scope = factory.Services.CreateScope();
+    var server = Server(scope.ServiceProvider, ownerId);
+    var answer = await StructuredAsync(server, "watchlist_search", new { playlistId = id });
+    var only = Assert.Single(answer["titles"]!.AsArray());
+    Assert.Equal(Kiln, Field(only, "titleKey"));
+    // Available only when the Library gives that entry the watchlisted title's key; otherwise it stays absent and no
+    // group answers for it.
+    var sameTitle = MarkKey.From("AI - Kiln (2026)", MarkKind.Film)!.Key == Kiln;
+    Assert.Equal(sameTitle ? "available" : "absent", Field(only, "availability"));
+    if (!sameTitle) Assert.Null(TextField(only, "group"));
   }
 
   [Fact]
@@ -375,7 +460,7 @@ http://streams.example/heat
   [Fact]
   public async Task ExpandedOwnerSearch_FindsTheEnabledCopyPastTheScanWindow()
   {
-    // 20,000 switched-off copies fill any fixed scan window; the one enabled copy sits behind all of them.
+    // 20,000 switched-off copies fill every scan window; the one enabled copy sits behind all of them.
     var text = new StringBuilder("#EXTM3U\n");
     for (var i = 0; i < 20_000; i++)
     {
@@ -399,11 +484,11 @@ http://streams.example/heat
   [Fact]
   public async Task Search_KeepsTitlesBeyondADuplicatePopulationReachable()
   {
-    // 20,000 copies of one film fill any fixed scan window; the second title sits behind all of them.
+    // 20,000 copies of one film fill every scan window; the second title sits behind all of them.
     var text = new StringBuilder("#EXTM3U\n");
     for (var i = 0; i < 20_000; i++)
     {
-      text.AppendLine($"#EXTINF:-1 group-title=\"Movies · 4K\",Harbour Lights (2018)");
+      text.AppendLine("#EXTINF:-1 group-title=\"Movies · 4K\",Harbour Lights (2018)");
       text.AppendLine($"http://streams.example/harbour-{i}");
     }
     text.AppendLine($"#EXTINF:-1 group-title=\"Movies · 4K\",Carbon Copy (1999)");
@@ -429,11 +514,11 @@ http://streams.example/heat
   [Fact]
   public async Task Search_KindFilterReachesTitlesPastTheScanWindow()
   {
-    // 20,000 films of another kind fill any fixed scan window; the one series behind them must still be found.
+    // 20,000 films of another kind fill every scan window; the one series behind them must still be found.
     var text = new StringBuilder("#EXTM3U\n");
     for (var i = 0; i < 20_000; i++)
     {
-      text.AppendLine($"#EXTINF:-1 group-title=\"UK · Entertainment\",Ar Film {i:00000} (2001)");
+      text.AppendLine($"#EXTINF:-1 group-title=\"UK · Entertainment\",Ar Film {i:000} (2001)");
       text.AppendLine($"http://streams.example/ar-film-{i}");
     }
     text.AppendLine("#EXTINF:-1 group-title=\"Series · UK\",Ar Harbour S01E01");
@@ -492,11 +577,11 @@ http://streams.example/heat
   [Fact]
   public async Task Watchlist_FindsATitlePastTheSearchWindow()
   {
-    // 20,000 near-matches fill any fixed scan window; the exact watchlisted film sits behind all of them.
+    // 20,000 near-matches fill every scan window; the exact watchlisted film sits behind all of them.
     var text = new StringBuilder("#EXTM3U\n");
     for (var i = 0; i < 20_000; i++)
     {
-      text.AppendLine($"#EXTINF:-1 group-title=\"Movies · 4K\",Kiln Echo {i:0000}");
+      text.AppendLine($"#EXTINF:-1 group-title=\"Movies · 4K\",Kiln Echo {i:000}");
       text.AppendLine($"http://streams.example/kiln-echo-{i}");
     }
     text.AppendLine($"#EXTINF:-1 group-title=\"Movies · 4K\",Kiln (2026)");
@@ -559,7 +644,7 @@ http://streams.example/heat
       var user = await db.Users.SingleAsync(u => u.Id == ownerId);
       user.UserName = "owner@example.invalid";
       user.NormalizedUserName = "OWNER@EXAMPLE.INVALID";
-      db.Entry(user).Property<string?>(AppDbContext.DisplayNameProperty).CurrentValue = "Pool owner";
+      db.Entry(user).Property(AppDbContext.DisplayNameProperty).CurrentValue = "Pool owner";
       await db.SaveChangesAsync();
     }
 
@@ -698,7 +783,7 @@ http://streams.example/heat
   public void CacheLogScopes_AreRedacted()
   {
     var inner = new CaptureLogger();
-    var logger = new RedactingCacheLogger(inner);
+    var logger = new PathRedactingCacheLogger(inner);
 
     logger.BeginScope("/tmp/private-cache");
     logger.LogError(new InvalidOperationException("could not read /tmp/private-cache"), "failed /tmp/private-cache");

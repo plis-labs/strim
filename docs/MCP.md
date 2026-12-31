@@ -10,6 +10,8 @@ Transport: JSON-RPC 2.0 over HTTP, `POST /api/mcp`, `Accept: application/json`. 
 `notifications/initialized`, `tools/list` and `tools/call`. Errors use the standard codes (-32700 parse, -32600 invalid
 request, -32601 unknown method, -32602 invalid params); a tool that fails answers `isError: true` with a plain
 sentence, never a provider message. Every tool also returns `structuredContent` for clients without UI support.
+Every non-GET API route validates Strim's antiforgery token, so every call sends `X-CSRF-TOKEN` beside the session
+cookie; the token comes from `GET /api/auth/csrf-token` with the same cookie jar.
 
 | Tool | Answers |
 |---|---|
@@ -29,8 +31,8 @@ never the exception message.
 ## Registration
 
 `api/Program.cs` maps the route beside the other endpoint registrations with `app.MapMcpEndpoints();`, after
-`app.UseRouting()` and the authentication middleware, so `POST /api/mcp` uses the normal Strim session, rate limit and
-security headers. No hosted service and no separate listener are involved.
+`app.UseRouting()` and the authentication middleware, so `POST /api/mcp` uses the normal Strim session, antiforgery
+token, rate limit and security headers. No hosted service and no separate listener are involved.
 
 **Cloudflare Access:** on the protected deployment (strim.plis.dev), Cloudflare Access guards `/api/*`. The MCP
 client must finish the Access sign-in first and send the Access session cookie together with the Strim session
@@ -41,9 +43,9 @@ cookie; without it the edge rejects the request before it reaches Strim.
 Hermes reads MCP servers from `mcp_servers` in its agent configuration at `~/.hermes/config.yaml`. Add one entry per
 server; the same server works for Zana and other streamable-HTTP clients with their own configuration shape.
 
-The client needs the account's session cookie. Sign in once and keep the cookies. Every request below both sends
-(`-b jar.txt`) and saves (`-c jar.txt`) the jar, so the Cloudflare Access cookie obtained first is sent along on
-every later request, including the CSRF token request:
+The client needs the account's session cookies and an antiforgery token. Sign in once, then fetch the token. Every
+request below both sends (`-b jar.txt`) and saves (`-c jar.txt`) the jar, so the Cloudflare Access cookie obtained
+first is sent along on every later request, including the CSRF token requests:
 
 ```bash
 base=https://strim.example
@@ -51,10 +53,13 @@ base=https://strim.example
 # export its CF_Authorization cookie into jar.txt before continuing.
 csrf=$(curl -sS -b jar.txt -c jar.txt "$base/api/auth/csrf-token" | sed -E 's/.*"token":"([^"]+)".*/\1/')
 curl -sS -b jar.txt -c jar.txt -H "X-CSRF-TOKEN: $csrf" -H 'Content-Type: application/json' -d '{"userName":"you@example.com","password":"..."}' "$base/api/auth/login"
+token=$(curl -sS -b jar.txt -c jar.txt "$base/api/auth/csrf-token" | sed -E 's/.*"token":"([^"]+)".*/\1/')
+printf '%s\n' "$token"
 ```
 
-`jar.txt` then holds both `__Host-strim.auth` and `CF_Authorization`; in local development the Strim cookie is
-`strim.auth`. Store the jar in a private directory (`chmod 600 jar.txt`); it is a live session credential.
+`jar.txt` then holds `__Host-strim.auth`, `__Host-strim.csrf` and `CF_Authorization`; in local development the Strim
+cookies are `strim.auth` and `strim.csrf`. The token printed last is the `X-CSRF-TOKEN` header below. Store the jar in
+a private directory (`chmod 600 jar.txt`); the cookies and the token are live credentials.
 
 Add the server to `~/.hermes/config.yaml`:
 
@@ -64,17 +69,19 @@ mcp_servers:
     type: http
     url: https://strim.example/api/mcp
     headers:
-      Cookie: "__Host-strim.auth=<value from jar.txt>; CF_Authorization=<value from jar.txt>"
+      Cookie: "__Host-strim.auth=<value from jar.txt>; __Host-strim.csrf=<value from jar.txt>; CF_Authorization=<value from jar.txt>"
+      X-CSRF-TOKEN: "<token printed above>"
 ```
 
 Use the same base URL in the `url` field as in the sign-in commands above. The session cookie renews as it is used;
-when it expires, sign in again and update the header. Agents that cannot send a cookie cannot connect yet; no other
-credential exists.
+when it expires, sign in again, fetch a fresh token and update both headers. Agents that cannot send a cookie and a
+header cannot connect yet; no other credential exists.
 
 ## Trial run
 
 ```bash
-mcp() { curl -sS -b jar.txt -c jar.txt -H 'Content-Type: application/json' -H 'Accept: application/json' -d "$1" https://strim.example/api/mcp; }
+token=$(curl -sS -b jar.txt -c jar.txt https://strim.example/api/auth/csrf-token | sed -E 's/.*"token":"([^"]+)".*/\1/')
+mcp() { curl -sS -b jar.txt -c jar.txt -H "X-CSRF-TOKEN: $token" -H 'Content-Type: application/json' -H 'Accept: application/json' -d "$1" https://strim.example/api/mcp; }
 mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"hermes","version":"1"}}}'
 mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
