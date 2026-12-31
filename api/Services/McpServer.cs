@@ -249,7 +249,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
       // Every match of the query is scanned, then the entries collapse into one title per mark key: variants, episodes,
       // one title in several groups and a duplicated population all answer once, and an enabled copy supplies the group.
       // Paging then walks those stable titles instead of entries.
-      var titles = Collapse(Scan(index, query, read.Disabled, hideDisabled, kinds, cancellationToken), read.Marks);
+      var titles = Collapse(Scan(index, query, read.Disabled, hideDisabled, cancellationToken), read.Marks);
       var kept = new List<McpTitle>();
       foreach (var title in titles)
       {
@@ -458,11 +458,11 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   /// <summary>
   /// Every match of one query. The index answers at most a window of matches per call, so the window grows until the
   /// index has nothing left to give. A duplicated population, and a title far past the first window, stay reachable,
-  /// so paging and the kind filter see the whole population.
+  /// so paging sees the whole population. Titles are never filtered by kind here: one kind's window must not hide a
+  /// title of another kind the caller asked for.
   /// </summary>
   private static List<PlaylistSearchMatch> Scan(
-    PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled,
-    HashSet<PlaylistContentType>? contentTypes, CancellationToken cancellationToken)
+    PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled, CancellationToken cancellationToken)
   {
     var window = (long)Limits.MaxSearchResults;
     var matches = new List<PlaylistSearchMatch>();
@@ -470,15 +470,15 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     {
       cancellationToken.ThrowIfCancellationRequested();
       var result = index.Search(
-        query, disabled, (int)window, hideDisabled,
-        contentTypes is null ? new HashSet<PlaylistContentType>() : new HashSet<PlaylistContentType>(contentTypes),
-        Array.Empty<string>(), null);
+        query, disabled, (int)window, hideDisabled, new HashSet<PlaylistContentType>(), Array.Empty<string>(), null);
       // A wider window may return the same number of matches while more entries still remain: the index collapses
       // duplicate titles, so its answer only grows after the whole duplicate population has been scanned. Keep the
-      // widest answer and continue while the index says more remain.
+      // widest answer and keep growing while entries past the window remain, judged by the index's own count, so a
+      // collapsed population cannot end the scan before a later title is reached.
       if (result.Matches.Count >= matches.Count) matches = result.Matches.ToList();
-      if (!result.HasMore || window == int.MaxValue) return matches;
-      window = Math.Min(int.MaxValue, Math.Max(window * 4, (long)result.Matches.Count + 1));
+      var pastWindow = (long)result.Total > window;
+      if ((!result.HasMore && !pastWindow) || window == int.MaxValue) return matches;
+      window = Math.Min(int.MaxValue, Math.Max(Math.Max(window * 4, (long)result.Total), result.Matches.Count + 1L));
     }
   }
 
@@ -558,12 +558,11 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
       ? $"{displayTitle} {knownYear.ToString(CultureInfo.InvariantCulture)}"
       : null;
 
-    var contentTypes = new HashSet<PlaylistContentType> { kind };
     var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (var query in new[] { withYear, displayTitle, keyTitle, longest })
     {
       if (string.IsNullOrWhiteSpace(query) || !tried.Add(query)) continue;
-      foreach (var match in Scan(index, query, disabled, disabled.Count > 0, contentTypes, cancellationToken))
+      foreach (var match in Scan(index, query, disabled, disabled.Count > 0, cancellationToken))
       {
         cancellationToken.ThrowIfCancellationRequested();
         if (match.ContentType != kind) continue;
