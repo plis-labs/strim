@@ -249,7 +249,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
       // Every match of the query is scanned, then the entries collapse into one title per mark key: variants, episodes,
       // one title in several groups and a duplicated population all answer once, and an enabled copy supplies the group.
       // Paging then walks those stable titles instead of entries.
-      var titles = Collapse(Scan(index, query, read.Disabled, hideDisabled, cancellationToken), read.Marks);
+      var titles = Collapse(Scan(index, query, read.Disabled, hideDisabled, kinds, cancellationToken), read.Marks);
       var kept = new List<McpTitle>();
       foreach (var title in titles)
       {
@@ -358,7 +358,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
         string? group = null;
         if (index is not null && marks is not null && disabledGroups is not null && kind is { } contentKind)
         {
-          var found = Locate(index, disabledGroups, row.TitleKey, contentKind, marks, cancellationToken);
+          var found = Locate(index, disabledGroups, row.TitleKey, row.DisplayTitle, row.Year, contentKind, marks, cancellationToken);
           if (found.Found)
           {
             availability = "available";
@@ -366,7 +366,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
           }
           else if (!viewer)
           {
-            var off = Locate(index, NoHiddenGroups, row.TitleKey, contentKind, marks, cancellationToken);
+            var off = Locate(index, NoHiddenGroups, row.TitleKey, row.DisplayTitle, row.Year, contentKind, marks, cancellationToken);
             if (off.Found)
             {
               availability = "switched-off";
@@ -457,25 +457,27 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
 
   /// <summary>
   /// Every match of one query. The index answers at most a window of matches per call, so the window grows until the
-  /// index has nothing left to give: no hint that more remain, or no more match at a wider window. A duplicated
-  /// population, and a title far past the first window, stay reachable, so paging and the kind filter see the whole
-  /// population.
+  /// index has nothing left to give. A duplicated population, and a title far past the first window, stay reachable,
+  /// so paging and the kind filter see the whole population.
   /// </summary>
   private static List<PlaylistSearchMatch> Scan(
-    PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled, CancellationToken cancellationToken)
+    PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled,
+    HashSet<PlaylistContentType>? contentTypes, CancellationToken cancellationToken)
   {
     var window = (long)Limits.MaxSearchResults;
     var matches = new List<PlaylistSearchMatch>();
     while (true)
     {
       cancellationToken.ThrowIfCancellationRequested();
-      var result = index.Search(query, disabled, (int)window, hideDisabled, new HashSet<PlaylistContentType>(), Array.Empty<string>(), null);
-      // A wider window is the only way to see past the end of an answer, so the window keeps growing while a call that
-      // asked for more also returned more: a population that fills the window, and an index that caps its answer, both
-      // leave the titles behind it reachable for paging and the kind filter.
-      var wider = result.Matches.Count > matches.Count;
-      if (wider) matches = result.Matches.ToList();
-      if (!result.HasMore || window == int.MaxValue || !wider) return matches;
+      var result = index.Search(
+        query, disabled, (int)window, hideDisabled,
+        contentTypes is null ? new HashSet<PlaylistContentType>() : new HashSet<PlaylistContentType>(contentTypes),
+        Array.Empty<string>(), null);
+      // A wider window may return the same number of matches while more entries still remain: the index collapses
+      // duplicate titles, so its answer only grows after the whole duplicate population has been scanned. Keep the
+      // widest answer and continue while the index says more remain.
+      if (result.Matches.Count >= matches.Count) matches = result.Matches.ToList();
+      if (!result.HasMore || window == int.MaxValue) return matches;
       window = Math.Min(int.MaxValue, Math.Max(window * 4, (long)result.Matches.Count + 1));
     }
   }
@@ -493,18 +495,12 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     foreach (var match in matches)
     {
       var kind = match.ContentType;
-      // The entry name itself: MarkKey.From and LibraryMarks.Lookup see the text the Library's titles path gives them,
-      // so a mark lands on the title the Library names and two titles that merely start alike stay apart.
+      // The entry name itself: LibraryMarks.Lookup gives the key the Library's titles path gives this name, so a mark
+      // lands on the title the Library names and two titles that merely start alike stay apart.
       var name = match.Name;
-      var mark = kind switch
-      {
-        PlaylistContentType.Movies => MarkKey.From(name, MarkKind.Film),
-        PlaylistContentType.Series => MarkKey.From(name, MarkKind.Series),
-        _ => null,
-      };
-      var (_, seen, rating, watchlist) = marks.Lookup(name, kind);
+      var (key, seen, rating, watchlist) = marks.Lookup(name, kind);
 
-      if (mark is null)
+      if (key is null)
       {
         if (byName.TryGetValue(name, out var seenName))
         {
@@ -517,14 +513,20 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
         continue;
       }
 
-      if (byKey.TryGetValue(mark.Key, out var seenKey))
+      if (byKey.TryGetValue(key, out var seenKey))
       {
         titles[seenKey] = PreferEnabled(titles[seenKey], match);
         continue;
       }
 
-      byKey[mark.Key] = titles.Count;
-      titles.Add(new McpTitle(mark.Key, mark.DisplayTitle, mark.Year, kind, match.GroupKey, match.OutputGroup, match.Enabled, seen, rating, watchlist));
+      var mark = kind switch
+      {
+        PlaylistContentType.Movies => MarkKey.From(name, MarkKind.Film),
+        PlaylistContentType.Series => MarkKey.From(name, MarkKind.Series),
+        _ => null,
+      };
+      byKey[key] = titles.Count;
+      titles.Add(new McpTitle(key, mark?.DisplayTitle ?? name, mark?.Year, kind, match.GroupKey, match.OutputGroup, match.Enabled, seen, rating, watchlist));
     }
 
     return titles;
@@ -538,25 +540,30 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
 
   /// <summary>Where a marked title sits in the list, matched by its mark key, or not at all.</summary>
   private static (bool Found, string? Group) Locate(
-    PlaylistSearchIndex index, HashSet<string> disabled, string titleKey, PlaylistContentType kind, LibraryMarks marks,
-    CancellationToken cancellationToken)
+    PlaylistSearchIndex index, HashSet<string> disabled, string titleKey, string displayTitle, int? year,
+    PlaylistContentType kind, LibraryMarks marks, CancellationToken cancellationToken)
   {
-    var keyTitle = ParseKey(titleKey).Title is { Length: > 0 } title ? title : titleKey;
+    var parsed = ParseKey(titleKey);
+    var keyTitle = parsed.Title is { Length: > 0 } title ? title : titleKey;
     var wanted = titleKey;
-    // Try the key's own title, then its longest word: a narrower query still reaches an entry however the provider
-    // spaced or decorated its name. Only the entry's own mark key proves availability, so a differently named title
-    // that merely reads alike never answers for this one.
+    // Try the title and year the watchlist stores first, then the key's own title and its longest word: a narrower
+    // query still reaches an entry however the provider spaced or decorated its name. Only the entry's own mark key
+    // proves availability, so a differently named title that merely reads alike never answers for this one.
     var longest = keyTitle.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
       .Where(word => word.Length >= Limits.MinSearchQueryLength)
       .OrderByDescending(word => word.Length)
       .ThenBy(word => word, StringComparer.Ordinal)
       .FirstOrDefault();
+    var withYear = year is { } knownYear && !string.IsNullOrWhiteSpace(displayTitle)
+      ? $"{displayTitle} {knownYear.ToString(CultureInfo.InvariantCulture)}"
+      : null;
 
+    var contentTypes = new HashSet<PlaylistContentType> { kind };
     var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var query in new[] { keyTitle, longest })
+    foreach (var query in new[] { withYear, displayTitle, keyTitle, longest })
     {
-      if (string.IsNullOrEmpty(query) || !tried.Add(query)) continue;
-      foreach (var match in Scan(index, query, disabled, true, cancellationToken))
+      if (string.IsNullOrWhiteSpace(query) || !tried.Add(query)) continue;
+      foreach (var match in Scan(index, query, disabled, disabled.Count > 0, contentTypes, cancellationToken))
       {
         cancellationToken.ThrowIfCancellationRequested();
         if (match.ContentType != kind) continue;
@@ -582,8 +589,10 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   private static (string Kind, int? Year, string Title) ParseKey(string titleKey)
   {
     var colon = titleKey.IndexOf(':');
-    var kind = colon < 0 ? titleKey : titleKey[..colon];
-    var rest = colon < 0 ? string.Empty : titleKey[(colon + 1)..];
+    var bar = titleKey.IndexOf('|');
+    var separator = colon < 0 ? bar : bar < 0 ? colon : Math.Min(colon, bar);
+    var kind = separator < 0 ? titleKey : titleKey[..separator];
+    var rest = separator < 0 ? string.Empty : titleKey[(separator + 1)..];
     var digits = 0;
     while (digits < rest.Length && char.IsAsciiDigit(rest[digits])) digits++;
     var year = digits > 0 && int.TryParse(rest[..digits], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
@@ -593,10 +602,10 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
   }
 
   private static PlaylistContentType? KindOfKey(string titleKey) =>
-    ParseKey(titleKey).Kind switch
+    ParseKey(titleKey).Kind.ToLowerInvariant() switch
     {
-      "film" => PlaylistContentType.Movies,
-      "series" => PlaylistContentType.Series,
+      "film" or "movie" or "movies" => PlaylistContentType.Movies,
+      "series" or "show" or "shows" => PlaylistContentType.Series,
       _ => null,
     };
 

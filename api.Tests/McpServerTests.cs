@@ -386,6 +386,8 @@ http://streams.example/heat
     Assert.Equal(mostWantedKeys.Count, returnedKeys.Distinct(StringComparer.Ordinal).Count());
     Assert.Equal(mostWantedKeys.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
       returnedKeys.Select(k => k!).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+    // Each answer carries the display title the Library gives its own key, with no fallback to the other name's
+    // title, so a key that swallowed the other entry cannot pass here.
     Assert.Equal(fbiMark.DisplayTitle, TitleOf(Assert.Single(mostWanted.Where(t => TitleOf(t).Key == fbiMark.Key).ToList())).Title);
     Assert.Equal(plainMark.DisplayTitle, TitleOf(Assert.Single(mostWanted.Where(t => TitleOf(t).Key == plainMark.Key).ToList())).Title);
   }
