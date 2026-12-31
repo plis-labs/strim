@@ -249,7 +249,7 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
       // Every match of the query is scanned, then the entries collapse into one title per mark key: variants, episodes,
       // one title in several groups and a duplicated population all answer once, and an enabled copy supplies the group.
       // Paging then walks those stable titles instead of entries.
-      var titles = Collapse(Scan(index, query, read.Disabled, hideDisabled, cancellationToken), read.Marks);
+      var titles = Collapse(Scan(index, query, read.Disabled, hideDisabled, kinds, cancellationToken), read.Marks);
       var kept = new List<McpTitle>();
       foreach (var title in titles)
       {
@@ -457,27 +457,38 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
 
   /// <summary>
   /// Every match of one query. The index answers at most a window of matches per call, so the window grows until the
-  /// index has nothing left to give. A duplicated population, and a title far past the first window, stay reachable,
-  /// so paging sees the whole population. Titles are never filtered by kind here: one kind's window must not hide a
-  /// title of another kind the caller asked for.
+  /// index has nothing left to give, and the entries of every window are kept: a duplicated population, a title far past
+  /// the first window and a title behind a population of another kind all stay reachable. Restricting the index to
+  /// <paramref name="kinds"/> keeps one kind's population from filling every window the caller asked another kind for.
   /// </summary>
   private static List<PlaylistSearchMatch> Scan(
-    PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled, CancellationToken cancellationToken)
+    PlaylistSearchIndex index, string query, HashSet<string> disabled, bool hideDisabled,
+    IReadOnlySet<PlaylistContentType> kinds, CancellationToken cancellationToken)
   {
     var window = (long)Limits.MaxSearchResults;
+    var seen = new HashSet<string>(StringComparer.Ordinal);
     var matches = new List<PlaylistSearchMatch>();
     while (true)
     {
       cancellationToken.ThrowIfCancellationRequested();
       var result = index.Search(
-        query, disabled, (int)window, hideDisabled, new HashSet<PlaylistContentType>(), Array.Empty<string>(), null);
-      // A wider window may return the same number of matches while more entries still remain: the index collapses
-      // duplicate titles, so its answer only grows after the whole duplicate population has been scanned. Keep the
-      // widest answer and keep growing while entries past the window remain, judged by the index's own count, so a
-      // collapsed population cannot end the scan before a later title is reached.
-      if (result.Matches.Count >= matches.Count) matches = result.Matches.ToList();
+        query, disabled, (int)window, hideDisabled, new HashSet<PlaylistContentType>(kinds), Array.Empty<string>(), null);
+      // A wider window answers the same population in the index's own order, so each window's entries are added to the
+      // ones already kept instead of replacing them: a collapsed duplicate population cannot end the scan before a
+      // later title is reached, and no kind's population can push another kind's title out of the answer. An entry is
+      // told apart by its place in the playlist, its name and its group.
+      var added = 0;
+      foreach (var match in result.Matches)
+      {
+        if (!seen.Add($"{match.Position}|{match.Name}|{match.GroupKey}")) continue;
+        matches.Add(match);
+        added++;
+      }
+
       var pastWindow = (long)result.Total > window;
       if ((!result.HasMore && !pastWindow) || window == int.MaxValue) return matches;
+      // An answer that adds nothing and no longer fills the window means the index cannot give more.
+      if (added == 0 && result.Matches.Count < window) return matches;
       window = Math.Min(int.MaxValue, Math.Max(Math.Max(window * 4, (long)result.Total), result.Matches.Count + 1L));
     }
   }
@@ -557,12 +568,18 @@ public sealed class McpServer(AppDbContext db, PlaylistPipeline pipeline, Playli
     var withYear = year is { } knownYear && !string.IsNullOrWhiteSpace(displayTitle)
       ? $"{displayTitle} {knownYear.ToString(CultureInfo.InvariantCulture)}"
       : null;
+    // The entry's own shape, "Heat (1995)", names that one entry, so it is tried first: a population of names that
+    // only start alike can then never hide the title behind it.
+    var entryTitle = year is { } entryYear && !string.IsNullOrWhiteSpace(displayTitle)
+      ? $"{displayTitle} ({entryYear.ToString(CultureInfo.InvariantCulture)})"
+      : null;
+    var onlyKind = new HashSet<PlaylistContentType> { kind };
 
     var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var query in new[] { withYear, displayTitle, keyTitle, longest })
+    foreach (var query in new[] { entryTitle, withYear, displayTitle, keyTitle, longest })
     {
       if (string.IsNullOrWhiteSpace(query) || !tried.Add(query)) continue;
-      foreach (var match in Scan(index, query, disabled, disabled.Count > 0, cancellationToken))
+      foreach (var match in Scan(index, query, disabled, disabled.Count > 0, onlyKind, cancellationToken))
       {
         cancellationToken.ThrowIfCancellationRequested();
         if (match.ContentType != kind) continue;
