@@ -62,7 +62,7 @@ api/ ──▶ TMDB (optional, only with a token)                 film and serie
 |------|---------|
 | `api/Program.cs` | Composition only: services, middleware order, endpoint mapping |
 | `api/Configuration/` | Database selection and schema upkeep, authentication, CORS/rate limits/CSRF, playlist services |
-| `api/Endpoints/` | `Auth`, `Playlist` (saved playlists), `Processing` (analyze, generate, player link), `Library…` (titles, posters, suggestions), `Mark`, `Share`, `Site` (health, `/app`, errors) |
+| `api/Endpoints/` | `Auth`, `Playlist` (saved playlists), `Processing` (analyze, generate, player link), `Library…` (titles, posters, suggestions), `Mark`, `Share`, `Mcp` (agent tools), `Site` (health, `/app`, errors) |
 | `api/Services/` | `PlaylistPipeline` (fetch → analyze → generate), disk cache, streaming parser, SSRF helpers, background refresh; search index, marks, TMDB client with an in-memory cache, Watchlist group, duplicate and variant finders, provider account facts |
 | `api/Models/` | Playlists, shares, title marks and the API contracts |
 | `api.Tests/` | Unit tests and integration tests (`WebApplicationFactory` with SQLite and a stubbed upstream) |
@@ -156,6 +156,7 @@ until they get a password.
 - [DESIGN.md](DESIGN.md): the Signal Paper design system for the app and the site
 - [docs/SECURITY.md](docs/SECURITY.md): threat model and where each control lives
 - [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md): tables and schema upkeep
+- [docs/MCP.md](docs/MCP.md): how an AI agent connects through MCP, with the Hermes example
 - [AGENTS.md](AGENTS.md): conventions for coding agents and contributors
 
 ## Licence
